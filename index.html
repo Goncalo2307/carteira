@@ -85,6 +85,11 @@ textarea.in{resize:none;min-height:60px}
 .off .t1,.off .amt{opacity:.45}
 .tag{font-size:11px;font-weight:650;padding:3px 8px;border-radius:99px;background:var(--card2);color:var(--mut)}
 .tag.w{background:rgba(245,184,74,.16);color:var(--warn)}.tag.g{background:rgba(46,207,143,.16);color:var(--good)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal span{font-size:11px;color:var(--mut);text-align:center;padding-bottom:2px}
+.cal button{aspect-ratio:1;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:13px;font-weight:600;position:relative}
+.cal button.sel{outline:2px solid #fff}.cal button.fut{opacity:.35}.cal button i{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.cols{display:flex;align-items:flex-end;gap:10px;height:130px;margin-top:6px}.cols div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;font-size:11px;color:var(--mut)}
+.cols u{display:flex;align-items:flex-end;gap:3px;flex:1;width:100%;justify-content:center;text-decoration:none}.cols u b{width:38%;border-radius:5px 5px 0 0;min-height:2px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -136,7 +141,7 @@ const bigAmt=c=>{const s=fmt(Math.abs(c)),i=s.lastIndexOf(",");return(c<0?"−":
 
 /* ============ estado e dados ============ */
 const S={api:LS.get("api",""),tx:new Map(),accounts:new Map(),cats:new Map(),recur:new Map(),config:{},prices:{},
-  tab:LS.get("tab15","inicio"),month:ymOf(today()),q:"",fType:"",fCat:"",queue:LS.get("fila",[]),form:null,au:null,invP:null};
+  tab:LS.get("tab15","inicio"),month:ymOf(today()),q:"",fType:"",fCat:"",fDay:"",fTrip:"",mView:LS.get("mView","lista"),trip:null,queue:LS.get("fila",[]),form:null,au:null,invP:null};
 const fromRow=r=>({id:r.id,type:r.tipo,amt:Math.round(Math.abs(Number(String(r.valor).replace(",","."))||0)*100),date:r.data,time:r.hora||"",place:r.loja||"",cat:r.categoria||"",acc:r.conta||"",to:String(r.para||"").replace(/^'/,""),method:r.metodo||"",src:r.origem||"manual",review:r.rever==="1",created:Number(r.criado)||0,card:String(r.cartao||"").replace(/^'/,""),loc:r.morada||"",notes:r.notas||""});
 const toRow=t=>({id:t.id,data:t.date,hora:t.time||"",tipo:t.type,valor:+(t.amt/100).toFixed(2),loja:t.place||"",categoria:t.cat||"",conta:t.acc||"",para:t.type==="aula"&&t.to?"'"+t.to:t.to||"",metodo:t.method||"",origem:t.src||"manual",rever:t.review?"1":"",criado:String(t.created||Date.now()),cartao:t.type==="aula"&&t.card?"'"+t.card:t.card||"",morada:t.loc||"",notas:t.notes||""});
 function rowIn(r){const t=fromRow(r);if(r.tipo==="adjust")t.amt=Math.round((Number(String(r.valor).replace(",","."))||0)*100);return t}
@@ -204,15 +209,66 @@ function vInicio(){const ym=ymOf(today()),list=accs(),cash=list.filter(a=>!isInv
   <div class="card pad"><div class="three"><div><span>Entrou em ${esc(MES[+ym.slice(5)-1])}</span><b class="pos">${fmt(inn)}</b></div><div><span>Saiu</span><b>${fmt(out)}</b></div><div><span>Saldo do mês</span><b class="${inn-out<0?"neg":"pos"}">${fmtS(inn-out)}</b></div></div></div>
   ${pend.length?`<h2>Por rever <button class="mut" style="font-size:13px" data-act="confirmall">confirmar os ${pend.length}</button></h2><div class="card">${pend.map(t=>`<div class="row"><button class="ic" data-act="edit" data-id="${esc(t.id)}">${txIcon(t)}</button><button class="mid" data-act="edit" data-id="${esc(t.id)}"><span class="t1">${esc(t.place||"Movimento")}</span><span class="t2">${esc(dayLabel(t.date))}${t.time?" · "+esc(t.time):""} · ${t.type==="transfer"?esc(accName(t.acc)+" → "+accName(t.to)):esc(cat(t.cat).name)}</span></button>
     <span class="amt">${fmt(t.amt)}<span class="aubtn"><button class="pill sm green" data-act="confirm" data-id="${esc(t.id)}">✓</button></span></span></div>`).join("")}</div>`:""}
+  ${tripCard()}
   <h2>Contas</h2><div class="card">${cash.filter(a=>balance(a.id)!==0).map(a=>`<button class="row" data-act="acc" data-id="${esc(a.id)}"><span class="ic" style="background:${esc(a.color||"#333")}22;color:${esc(a.color||"#fff")};font-weight:700;font-size:15px">${esc(a.name.slice(0,2).toUpperCase())}</span><span class="mid"><span class="t1">${esc(a.name)}</span></span><span class="amt">${fmt(balance(a.id))}</span></button>`).join("")}</div>
   ${goals().map(g=>{const p=g.meta?Math.min(1,(g.g||0)/g.meta):0;return`<h2>Objetivo</h2><button class="card pad" style="width:100%" data-act="goal" data-id="${esc(g.id)}"><div style="display:flex;justify-content:space-between"><b>${esc((g.e||"")+" "+g.n)}</b><span class="mut">${fmt(g.g||0)} de ${fmt(g.meta)}</span></div><div class="bar"><i style="width:${(p*100).toFixed(1)}%;background:var(--good)"></i></div></button>`}).join("")}
   ${top.length?`<h2>Gastos de ${esc(MES[+ym.slice(5)-1])} <span>${fmt(out)}</span></h2><div class="card pad">${top.map(([c,v])=>`<div style="margin:6px 0 12px"><div style="display:flex;justify-content:space-between"><span>${esc(cat(c).emoji||"")} ${esc(cat(c).name)}</span><b class="amt">${fmt(v)}</b></div><div class="bar"><i style="width:${(v/mx*100).toFixed(1)}%"></i></div></div>`).join("")}</div>`:""}
   ${soon.length?`<h2>Próximos 10 dias</h2><div class="card">${soon.map(r=>`<div class="row"><span class="ic">${r.tipo==="in"?"↓":r.tipo==="transfer"?"⇄":"↑"}</span><span class="mid"><span class="t1">${esc(r.nome)}</span><span class="t2">${esc(dayLabel(r.proximo))} · ${esc(accName(r.conta))}</span></span><span class="amt ${r.tipo==="in"?"pos":""}">${r.tipo==="in"?"+":r.tipo==="out"?"−":""}${fmt(Math.round(Number(r.valor)*100))}</span></div>`).join("")}</div>`:""}
   <h2>Últimos movimentos <button class="mut" style="font-size:13px" data-tab="mov">ver todos</button></h2><div class="card">${last.map(t=>txRow(t,true)).join("")||`<div class="empty">Sem movimentos</div>`}</div>`}
 
+/* ============ VIAGENS ============ */
+const trips=()=>(S.config.trips||[]).slice().sort((a,b)=>b.a.localeCompare(a.a));
+const tripTx=tr=>flows().filter(t=>t.type==="out"&&!t.review&&t.date>=tr.a&&t.date<=tr.b&&t.src!=="recorrente"&&t.cat!=="subscricoes");
+const tripSpent=tr=>tripTx(tr).reduce((s,t)=>s+t.amt,0);
+const dmy=s=>String(s||"").split("-").reverse().join("/");
+function tripCard(){const td=today(),tr=trips().find(x=>td>=addDays(x.a,-7)&&td<=addDays(x.b,1));if(!tr)return"";
+  const sp=tripSpent(tr),b=Math.round((tr.o||0)*100),days=diffDays(tr.a,tr.b)+1,on=td>=tr.a&&td<=tr.b,left=Math.max(1,diffDays(td,tr.b)+1),p=b?Math.min(1,sp/b):0;
+  return`<h2>✈️ ${esc(tr.n)} <span>${on?`dia ${diffDays(tr.a,td)+1} de ${days}`:td<tr.a?`faltam ${diffDays(td,tr.a)} dias`:"acabou"}</span></h2><button class="card pad" style="width:100%" data-act="tripview" data-id="${esc(tr.id)}">
+  <div style="display:flex;justify-content:space-between"><span>Gasto na viagem</span><b>${fmt(sp)}${b?" de "+fmt(b):""}</b></div>${b?`<div class="bar"><i style="width:${(p*100).toFixed(1)}%;background:${sp>b?"var(--bad)":"var(--good)"}"></i></div>
+  <div class="sub">${sp>b?`Passaste ${fmt(sp-b)} do orçamento`:td<=tr.b?`Podes gastar ${fmt(Math.floor((b-sp)/(td<tr.a?days:left)))} por dia`:`Sobraram ${fmt(b-sp)}`}</div>`:""}</button>`}
+function tripsSheet(){const l=trips();openSheet(`<div class="sh"><b>Viagens</b><button class="x" data-act="close">✕</button></div>
+  ${l.map(t=>{const sp=tripSpent(t),b=Math.round((t.o||0)*100);return`<div class="row"><button class="ic" data-act="tripedit" data-id="${esc(t.id)}">✈️</button><button class="mid" data-act="tripedit" data-id="${esc(t.id)}"><span class="t1">${esc(t.n)}</span><span class="t2">${dmy(t.a)} – ${dmy(t.b)}</span></button>
+  <span class="amt">${fmt(sp)}<small>${b?"de "+fmt(b):""} <button class="pill sm ghost" style="margin-top:4px" data-act="tripview" data-id="${esc(t.id)}">ver gastos</button></small></span></div>`}).join("")||`<div class="empty">Ainda não tens viagens</div>`}
+  <button class="cta" data-act="tripnew">Nova viagem</button>`)}
+function tripForm(){const t=S.trip;openSheet(`<div class="sh"><b>${t.id?"Editar viagem":"Nova viagem"}</b><button class="x" data-act="close">✕</button></div>
+  <label>Nome</label><input class="in" id="tp_n" value="${esc(t.n||"")}" placeholder="Nova Iorque">
+  <div class="two"><div><label>Começa</label><input class="in" id="tp_a" type="date" value="${esc(t.a||"")}"></div><div><label>Acaba</label><input class="in" id="tp_b" type="date" value="${esc(t.b||"")}"></div></div>
+  <label>Orçamento (€, opcional)</label><input class="in" id="tp_o" inputmode="decimal" value="${t.o?String(t.o).replace(".",","):""}" placeholder="0">
+  <div class="sub">Contam os gastos feitos entre as duas datas, menos subscrições e fixos.</div>
+  <button class="cta" data-act="tripsave">Guardar</button>${t.id?`<button class="cta del" data-act="tripdel">Apagar viagem</button>`:""}`)}
+
+/* ============ CALENDÁRIO E GRÁFICO ============ */
+function calHtml(ym){const n=daysIn(ym),first=(new Date(ym+"-01T12:00:00").getDay()+6)%7,td=today(),sp=new Map(),bet=new Set();
+  for(const t of monthTx(ym))if(t.type==="out"){sp.set(t.date,(sp.get(t.date)||0)+t.amt);if(t.cat==="apostas")bet.add(t.date)}
+  const mx=Math.max(1,...sp.values());let h=`<div class="card pad"><div class="cal">${["S","T","Q","Q","S","S","D"].map(x=>`<span>${x}</span>`).join("")}${"<span></span>".repeat(first)}`;
+  for(let d=1;d<=n;d++){const k=`${ym}-${pad(d)}`,v=sp.get(k)||0,fut=k>td,a=v?0.18+0.72*Math.sqrt(v/mx):0;
+    h+=`<button class="${fut?"fut":""}${S.fDay===k?" sel":""}" data-act="calday" data-k="${k}" style="${fut?"":v?`background:rgba(255,95,102,${a.toFixed(2)})`:"background:rgba(46,207,143,.28)"}">${d}${bet.has(k)?"<i></i>":""}</button>`}
+  return h+`</div><div class="sub" style="margin-top:10px">Verde: dia sem gastos · mais vermelho: mais gasto · ponto amarelo: dia com apostas. Toca num dia para ver os movimentos.</div></div>`}
+function forecastHtml(){const ym=ymOf(today()),td=today(),end=`${ym}-${pad(daysIn(ym))}`,left=diffDays(td,end),l=monthTx(ym);
+  const inn=l.filter(t=>t.type==="in").reduce((s,t)=>s+t.amt,0),out=l.filter(t=>t.type==="out").reduce((s,t)=>s+t.amt,0);
+  const from=addDays(td,-30),v30=flows().filter(t=>t.type==="out"&&t.date>from&&t.date<=td&&t.src!=="recorrente"&&t.cat!=="subscricoes"&&t.cat!=="viagens"),day=Math.round(v30.reduce((s,t)=>s+t.amt,0)/30);
+  const b30=v30.filter(t=>t.cat==="apostas").reduce((s,t)=>s+t.amt,0),bday=Math.round(b30/30);
+  let fo=0,fi=0;for(const r of S.recur.values())if(r.ativo==="1"&&r.proximo>td&&r.proximo<=end){const v=Math.round(Number(r.valor)*100);if(r.tipo==="out")fo+=v;else if(r.tipo==="in")fi+=v}
+  const pout=out+fo+day*left,pin=inn+fi,net=pin-pout;
+  return`<h2>Previsão de ${esc(MES[+ym.slice(5)-1])}</h2><div class="card pad"><div class="sub" style="margin:0">Ao ritmo dos últimos 30 dias (${fmt(day)} por dia), acabas o mês com</div><div class="big ${net<0?"neg":"pos"}" style="font-size:34px">${fmtS(net).replace("+","+ ").replace("−","− ")}</div>
+  <div class="three" style="margin-top:10px"><div><span>Entradas previstas</span><b>${fmt(pin)}</b></div><div><span>Gastos previstos</span><b>${fmt(pout)}</b></div><div><span>Fixos por sair</span><b>${fmt(fo)}</b></div></div>
+  ${bday?`<div class="sub" style="margin-top:10px">Sem apostas, seriam mais ${fmt(bday*left)} até ao fim do mês.</div>`:""}</div>`}
+function grafHtml(ym){const ms=[];for(let i=5;i>=0;i--)ms.push(addMonths(ym,-i));
+  const tot=ms.map(m=>{const l=monthTx(m);return{m,i:l.filter(t=>t.type==="in").reduce((s,t)=>s+t.amt,0),o:l.filter(t=>t.type==="out").reduce((s,t)=>s+t.amt,0)}}),mx=Math.max(1,...tot.map(x=>Math.max(x.i,x.o)));
+  const catSum=m=>{const r=new Map();for(const t of monthTx(m))if(t.type==="out")r.set(t.cat,(r.get(t.cat)||0)+t.amt);return r};
+  const cur=catSum(ym),prev=catSum(addMonths(ym,-1)),p2=catSum(addMonths(ym,-2)),p3=catSum(addMonths(ym,-3)),keys=[...new Set([...cur.keys(),...prev.keys()])].sort((a,b)=>(cur.get(b)||0)-(cur.get(a)||0));
+  return`${ym===ymOf(today())?forecastHtml():""}<h2>Últimos 6 meses</h2><div class="card pad"><div class="cols">${tot.map(x=>`<div><u><b style="height:${(x.i/mx*100).toFixed(1)}%;background:var(--good)"></b><b style="height:${(x.o/mx*100).toFixed(1)}%;background:var(--acc)"></b></u>${MES3[+x.m.slice(5)-1]}</div>`).join("")}</div>
+  <div class="sub" style="margin-top:8px"><span style="color:var(--good)">■</span> entradas · <span style="color:var(--acc)">■</span> gastos</div></div>
+  <h2>${esc(monthLabel(ym))} vs ${esc(MES[+addMonths(ym,-1).slice(5)-1])}</h2><div class="card">${keys.map(c=>{const a=cur.get(c)||0,b=prev.get(c)||0,d=a-b,avg=Math.round(((prev.get(c)||0)+(p2.get(c)||0)+(p3.get(c)||0))/3);
+    return`<button class="row" data-act="fcatm" data-k="${esc(c)}"><span class="ic">${esc(cat(c).emoji||"•")}</span><span class="mid"><span class="t1">${esc(cat(c).name)}</span><span class="t2">mês anterior ${fmt(b)} · média 3 meses ${fmt(avg)}</span></span><span class="amt">${fmt(a)}<small style="color:${d>0?"var(--bad)":"var(--good)"}">${d>0?"▲":d<0?"▼":""} ${fmt(Math.abs(d))}</small></span></button>`}).join("")||`<div class="empty">Sem gastos</div>`}</div>`}
+
 /* ============ MOVIMENTOS ============ */
 const monthNav=(lbl)=>`<div class="month"><button data-act="prev">‹</button><b>${esc(lbl)}</b><button data-act="next">›</button></div>`;
-function vMov(){const q=norm(S.q);let l=txs().filter(t=>t.type!=="aula"&&(q?true:ymOf(t.date)===S.month));
+function vMov(){const q=norm(S.q),trp=S.fTrip&&trips().find(x=>x.id===S.fTrip);let l=txs().filter(t=>t.type!=="aula"&&(trp?true:q?true:ymOf(t.date)===S.month));
+  if(trp){const ids=new Set(tripTx(trp).map(t=>t.id));l=l.filter(t=>ids.has(t.id))}
+  const seg=`<div class="seg" style="margin-bottom:12px">${[["lista","Lista"],["cal","Calendário"],["graf","Gráfico"]].map(([k,n])=>`<button class="${S.mView===k?"on":""}" data-act="mview" data-k="${k}">${n}</button>`).join("")}</div>`;
+  if(!trp&&!q&&S.mView==="graf")return monthNav(monthLabel(S.month))+seg+grafHtml(S.month);
+  const calOn=!trp&&!q&&S.mView==="cal";if(calOn&&S.fDay&&ymOf(S.fDay)===S.month)l=l.filter(t=>t.date===S.fDay);
   if(q)l=l.filter(t=>norm([t.place,cat(t.cat).name,accName(t.acc),t.notes,(t.amt/100).toFixed(2).replace(".",",")].join(" ")).includes(q));
   if(S.fType)l=l.filter(t=>S.fType==="bet"?t.cat==="apostas"||t.cat==="apostas-ganhos":t.type===S.fType);
   const byc=new Map();for(const t of l)if(t.type==="out")byc.set(t.cat,(byc.get(t.cat)||0)+t.amt);
@@ -222,9 +278,12 @@ function vMov(){const q=norm(S.q);let l=txs().filter(t=>t.type!=="aula"&&(q?true
   const inn=l.filter(t=>t.type==="in").reduce((s,t)=>s+t.amt,0),out=l.filter(t=>t.type==="out").reduce((s,t)=>s+t.amt,0);
   const days=new Map();for(const t of l){if(!days.has(t.date))days.set(t.date,[]);days.get(t.date).push(t)}
   const chip=(k,n)=>`<button class="pill sm${S.fType===k?" on":""}" data-act="ftype" data-k="${k}">${n}</button>`;
-  return`${monthNav(q?"Pesquisa":monthLabel(S.month))}
+  if(calOn){const dl=S.fDay&&ymOf(S.fDay)===S.month;return`${monthNav(monthLabel(S.month))}${seg}${calHtml(S.month)}
+    <div class="card pad"><div class="three"><div><span>${dl?esc(dayLabel(S.fDay)):"Entradas"}</span><b class="pos">${fmt(inn)}</b></div><div><span>Gastos</span><b>${fmt(out)}</b></div><div><span>Saldo</span><b class="${inn-out<0?"neg":"pos"}">${fmtS(inn-out)}</b></div></div></div>
+    ${dl?`<div class="card">${l.map(t=>txRow(t)).join("")||`<div class="empty">Nada neste dia</div>`}</div>`:""}`}
+  return`${trp?`<div class="month"><b>✈️ ${esc(trp.n)}</b><button data-act="tripclose">✕</button></div>`:monthNav(q?"Pesquisa":monthLabel(S.month))+(q?"":seg)}
   <input class="search" id="q" type="search" placeholder="Pesquisar loja, categoria, valor…" value="${esc(S.q)}" autocomplete="off">
-  <div class="chips">${chip("","Tudo")}${chip("out","Gastos")}${chip("in","Entradas")}${chip("transfer","Transferências")}${chip("bet","Apostas")}</div>
+  <div class="chips"${trp?" hidden":""}>${chip("","Tudo")}${chip("out","Gastos")}${chip("in","Entradas")}${chip("transfer","Transferências")}${chip("bet","Apostas")}</div>
   <div class="card pad"><div class="three"><div><span>Entradas</span><b class="pos">${fmt(inn)}</b></div><div><span>Gastos</span><b>${fmt(out)}</b></div><div><span>Saldo</span><b class="${inn-out<0?"neg":"pos"}">${fmtS(inn-out)}</b></div></div></div>
   ${S.fCat?`<div class="chips"><button class="pill sm on" data-act="fcatm" data-k="">${esc(cat(S.fCat).emoji||"")} ${esc(cat(S.fCat).name)} ✕</button></div>`
    :topc.length>1&&!q&&(!S.fType||S.fType==="out")?`<details class="card pad"${LS.get("catOpen",true)?" open":""} id="catd"><summary style="list-style:none;display:flex;justify-content:space-between;cursor:pointer"><b>Por categoria</b><span class="mut">${topc.length}</span></summary>${topc.map(([c,v])=>`<button style="display:block;width:100%;margin:12px 0 2px" data-act="fcatm" data-k="${esc(c)}"><div style="display:flex;justify-content:space-between"><span>${esc(cat(c).emoji||"")} ${esc(cat(c).name)}</span><b class="amt">${fmt(v)}</b></div><div class="bar"><i style="width:${(v/mxc*100).toFixed(1)}%"></i></div></button>`).join("")}</details>`:""}
@@ -368,10 +427,11 @@ function invSheet(id){const a=S.accounts.get(id),inv=invOf(id),iv=invVal(id);con
 /* ============ menu, folhas, toasts ============ */
 function menuSheet(){openSheet(`<div class="sh"><b>Carteira</b><button class="x" data-act="close">✕</button></div>
   <button class="cta" data-act="refresh">Atualizar agora</button>
+  <button class="cta sec" data-act="trips">Viagens</button>
   <button class="cta sec" data-act="fixos">Fixos e subscrições</button>
   <button class="cta sec" data-act="reload">Recarregar a app</button>
   <button class="cta del" data-act="unlink">Desligar desta folha</button>
-  <div class="sub" style="text-align:center;margin-top:10px">versão 16 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
+  <div class="sub" style="text-align:center;margin-top:10px">versão 17 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
 function fixosSheet(){const l=[...S.recur.values()].sort((a,b)=>(b.ativo==="1")-(a.ativo==="1")||String(a.proximo).localeCompare(String(b.proximo)));
   const mo=l.filter(r=>r.ativo==="1"&&r.tipo==="out").reduce((s,r)=>s+Math.round(Number(r.valor)*100),0);
   openSheet(`<div class="sh"><b>Fixos e subscrições</b><button class="x" data-act="close">✕</button></div>
@@ -393,6 +453,16 @@ document.addEventListener("click",e=>{const tb=e.target.closest("[data-tab]");if
   else if(a==="refresh"){closeSheet();refresh(true)}
   else if(a==="reload")location.reload();
   else if(a==="fixos")fixosSheet();
+  else if(a==="mview"){S.mView=k;S.fDay="";S.fCat="";LS.set("mView",k);draw()}
+  else if(a==="calday"){S.fDay=S.fDay===k?"":k;draw()}
+  else if(a==="trips")tripsSheet();
+  else if(a==="tripnew"){S.trip={id:"",n:"",a:today(),b:addDays(today(),3),o:0};tripForm()}
+  else if(a==="tripedit"){const t=trips().find(x=>x.id===id);if(t){S.trip={...t};tripForm()}}
+  else if(a==="tripsave"){const t=S.trip;t.n=$("#tp_n").value.trim();t.a=$("#tp_a").value;t.b=$("#tp_b").value;t.o=parseAmt($("#tp_o").value)/100;if(!t.n)return toast("Dá um nome à viagem");if(!t.a||!t.b||t.b<t.a)return toast("Vê as datas");
+    const l=(S.config.trips||[]).filter(x=>x.id!==t.id);l.push({id:t.id||genId("v"),n:t.n,a:t.a,b:t.b,o:t.o||0});send({a:"config",config:{...S.config,trips:l}});S.trip=null;tripsSheet();toast("Viagem guardada")}
+  else if(a==="tripdel"){if(!el.dataset.sure){el.dataset.sure=1;el.textContent="Toca outra vez para apagar";return}const tid=S.trip.id;send({a:"config",config:{...S.config,trips:(S.config.trips||[]).filter(x=>x.id!==tid)}});S.trip=null;tripsSheet();toast("Apagada")}
+  else if(a==="tripview"){S.fTrip=id;S.tab="mov";S.q="";S.fType="";S.fCat="";closeSheet();draw();scrollTo(0,0)}
+  else if(a==="tripclose"){S.fTrip="";draw()}
   else if(a==="fixtog"){const r=S.recur.get(id);if(!r)return;const n={...r,ativo:r.ativo==="1"?"":"1"};send({a:"recur",row:n});fixosSheet()}
   else if(a==="unlink"){if(el.dataset.sure){LS.set("api","");S.api="";closeSheet();draw()}else{el.dataset.sure=1;el.textContent="Toca outra vez para confirmar"}}
   else if(a==="connect"){const u=$("#apiurl").value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("O link tem de acabar em /exec");S.api=u;LS.set("api",u);draw();refresh(true)}
@@ -403,9 +473,9 @@ document.addEventListener("click",e=>{const tb=e.target.closest("[data-tab]");if
   else if(a==="fcat"){formRead();S.form.cat=k;formDraw()}
   else if(a==="save")formSave();
   else if(a==="del"){if(el.dataset.sure){send({a:"del",id:S.form.id});closeSheet();toast("Apagado")}else{el.dataset.sure=1;el.textContent="Toca outra vez para apagar"}}
-  else if(a==="prev"||a==="next"){const n=a==="prev"?-1:1;if(S.tab==="aulas"){const s=S.invP||auStart(today());S.invP=`${addMonths(ymOf(s),n)}-25`}else{S.month=addMonths(S.month,n);S.q="";S.fCat=""}draw()}
+  else if(a==="prev"||a==="next"){const n=a==="prev"?-1:1;if(S.tab==="aulas"){const s=S.invP||auStart(today());S.invP=`${addMonths(ymOf(s),n)}-25`}else{S.month=addMonths(S.month,n);S.q="";S.fCat="";S.fDay=""}draw()}
   else if(a==="ftype"){S.fType=k;S.fCat="";draw()}
-  else if(a==="fcatm"){S.fCat=k;draw();scrollTo(0,0)}
+  else if(a==="fcatm"){S.fCat=k;if(S.mView==="graf"&&k)S.mView="lista";draw();scrollTo(0,0)}
   else if(a==="confirmall"){if(!el.dataset.sure){el.dataset.sure=1;el.textContent="toca outra vez para confirmar todos";return}for(const t of pending())send({a:"put",row:toRow({...t,review:false})});toast("Tudo confirmado")}
   else if(a==="acc")accSheet(id);
   else if(a==="accfix")accFix();
