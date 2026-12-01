@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Carteira">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="carteira-180.png?v=2">
 <title>Carteira</title>
 <style>
 :root{--bg:#000;--card:#15161a;--card2:#1e2026;--line:#26282f;--tx:#fff;--mut:#8a8d96;--acc:#5b7cfa;--good:#2ecf8f;--bad:#ff5f66;--warn:#f5b84a}
@@ -431,7 +431,7 @@ function menuSheet(){openSheet(`<div class="sh"><b>Carteira</b><button class="x"
   <button class="cta sec" data-act="fixos">Fixos e subscrições</button>
   <button class="cta sec" data-act="reload">Recarregar a app</button>
   <button class="cta del" data-act="unlink">Desligar desta folha</button>
-  <div class="sub" style="text-align:center;margin-top:10px">versão 17 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
+  <div class="sub" style="text-align:center;margin-top:10px">versão 18 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
 function fixosSheet(){const l=[...S.recur.values()].sort((a,b)=>(b.ativo==="1")-(a.ativo==="1")||String(a.proximo).localeCompare(String(b.proximo)));
   const mo=l.filter(r=>r.ativo==="1"&&r.tipo==="out").reduce((s,r)=>s+Math.round(Number(r.valor)*100),0);
   openSheet(`<div class="sh"><b>Fixos e subscrições</b><button class="x" data-act="close">✕</button></div>
