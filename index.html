@@ -136,7 +136,7 @@ const bigAmt=c=>{const s=fmt(Math.abs(c)),i=s.lastIndexOf(",");return(c<0?"−":
 
 /* ============ estado e dados ============ */
 const S={api:LS.get("api",""),tx:new Map(),accounts:new Map(),cats:new Map(),recur:new Map(),config:{},prices:{},
-  tab:LS.get("tab15","inicio"),month:ymOf(today()),q:"",fType:"",queue:LS.get("fila",[]),form:null,au:null,invP:null};
+  tab:LS.get("tab15","inicio"),month:ymOf(today()),q:"",fType:"",fCat:"",queue:LS.get("fila",[]),form:null,au:null,invP:null};
 const fromRow=r=>({id:r.id,type:r.tipo,amt:Math.round(Math.abs(Number(String(r.valor).replace(",","."))||0)*100),date:r.data,time:r.hora||"",place:r.loja||"",cat:r.categoria||"",acc:r.conta||"",to:String(r.para||"").replace(/^'/,""),method:r.metodo||"",src:r.origem||"manual",review:r.rever==="1",created:Number(r.criado)||0,card:String(r.cartao||"").replace(/^'/,""),loc:r.morada||"",notes:r.notas||""});
 const toRow=t=>({id:t.id,data:t.date,hora:t.time||"",tipo:t.type,valor:+(t.amt/100).toFixed(2),loja:t.place||"",categoria:t.cat||"",conta:t.acc||"",para:t.type==="aula"&&t.to?"'"+t.to:t.to||"",metodo:t.method||"",origem:t.src||"manual",rever:t.review?"1":"",criado:String(t.created||Date.now()),cartao:t.type==="aula"&&t.card?"'"+t.card:t.card||"",morada:t.loc||"",notas:t.notes||""});
 function rowIn(r){const t=fromRow(r);if(r.tipo==="adjust")t.amt=Math.round((Number(String(r.valor).replace(",","."))||0)*100);return t}
@@ -148,7 +148,7 @@ function load(d){
   S.config=d.config||{};S.prices=d.precos||S.prices||{};S.raw=d;
   for(const q of S.queue)applyLocal(q);
 }
-function applyLocal(q){if(q.a==="put")S.tx.set(q.row.id,rowIn(q.row));else if(q.a==="del")S.tx.delete(q.id);else if(q.a==="config")S.config=q.config}
+function applyLocal(q){if(q.a==="put")S.tx.set(q.row.id,rowIn(q.row));else if(q.a==="del")S.tx.delete(q.id);else if(q.a==="config")S.config=q.config;else if(q.a==="recur")S.recur.set(q.row.id,q.row)}
 function setSync(s,m){const el=$("#sync");el.querySelector(".dot").className="dot "+s;el.querySelector("span:last-child").textContent=m}
 async function api(body){const r=await fetch(S.api,{method:"POST",body:JSON.stringify(body)});const j=await r.json();if(!j||j.ok===false)throw new Error("erro");return j}
 function send(op){applyLocal(op);S.queue=S.queue.filter(q=>!(q.a===op.a&&((q.row&&op.row&&q.row.id===op.row.id)||(q.id&&q.id===op.id)||op.a==="config")));S.queue.push(op);LS.set("fila",S.queue);cacheSave();draw();flush()}
@@ -202,9 +202,9 @@ function vInicio(){const ym=ymOf(today()),list=accs(),cash=list.filter(a=>!isInv
   return`<div class="hero"><small>Disponível</small><div class="big">${bigAmt(avail)}</div>
     <div class="sub">Investido ${fmt(invT)}${rsv?` · Reservado ${fmt(rsv)}`:""} · Total ${fmt(avail+rsv+invT)}</div></div>
   <div class="card pad"><div class="three"><div><span>Entrou em ${esc(MES[+ym.slice(5)-1])}</span><b class="pos">${fmt(inn)}</b></div><div><span>Saiu</span><b>${fmt(out)}</b></div><div><span>Saldo do mês</span><b class="${inn-out<0?"neg":"pos"}">${fmtS(inn-out)}</b></div></div></div>
-  ${pend.length?`<h2>Por rever <span>${pend.length}</span></h2><div class="card">${pend.map(t=>`<div class="row"><button class="ic" data-act="edit" data-id="${esc(t.id)}">${txIcon(t)}</button><button class="mid" data-act="edit" data-id="${esc(t.id)}"><span class="t1">${esc(t.place||"Movimento")}</span><span class="t2">${esc(dayLabel(t.date))}${t.time?" · "+esc(t.time):""} · ${t.type==="transfer"?esc(accName(t.acc)+" → "+accName(t.to)):esc(cat(t.cat).name)}</span></button>
+  ${pend.length?`<h2>Por rever <button class="mut" style="font-size:13px" data-act="confirmall">confirmar os ${pend.length}</button></h2><div class="card">${pend.map(t=>`<div class="row"><button class="ic" data-act="edit" data-id="${esc(t.id)}">${txIcon(t)}</button><button class="mid" data-act="edit" data-id="${esc(t.id)}"><span class="t1">${esc(t.place||"Movimento")}</span><span class="t2">${esc(dayLabel(t.date))}${t.time?" · "+esc(t.time):""} · ${t.type==="transfer"?esc(accName(t.acc)+" → "+accName(t.to)):esc(cat(t.cat).name)}</span></button>
     <span class="amt">${fmt(t.amt)}<span class="aubtn"><button class="pill sm green" data-act="confirm" data-id="${esc(t.id)}">✓</button></span></span></div>`).join("")}</div>`:""}
-  <h2>Contas</h2><div class="card">${cash.map(a=>`<button class="row" data-act="acc" data-id="${esc(a.id)}"><span class="ic" style="background:${esc(a.color||"#333")}22;color:${esc(a.color||"#fff")};font-weight:700;font-size:15px">${esc(a.name.slice(0,2).toUpperCase())}</span><span class="mid"><span class="t1">${esc(a.name)}</span></span><span class="amt">${fmt(balance(a.id))}</span></button>`).join("")}</div>
+  <h2>Contas</h2><div class="card">${cash.filter(a=>balance(a.id)!==0).map(a=>`<button class="row" data-act="acc" data-id="${esc(a.id)}"><span class="ic" style="background:${esc(a.color||"#333")}22;color:${esc(a.color||"#fff")};font-weight:700;font-size:15px">${esc(a.name.slice(0,2).toUpperCase())}</span><span class="mid"><span class="t1">${esc(a.name)}</span></span><span class="amt">${fmt(balance(a.id))}</span></button>`).join("")}</div>
   ${goals().map(g=>{const p=g.meta?Math.min(1,(g.g||0)/g.meta):0;return`<h2>Objetivo</h2><button class="card pad" style="width:100%" data-act="goal" data-id="${esc(g.id)}"><div style="display:flex;justify-content:space-between"><b>${esc((g.e||"")+" "+g.n)}</b><span class="mut">${fmt(g.g||0)} de ${fmt(g.meta)}</span></div><div class="bar"><i style="width:${(p*100).toFixed(1)}%;background:var(--good)"></i></div></button>`}).join("")}
   ${top.length?`<h2>Gastos de ${esc(MES[+ym.slice(5)-1])} <span>${fmt(out)}</span></h2><div class="card pad">${top.map(([c,v])=>`<div style="margin:6px 0 12px"><div style="display:flex;justify-content:space-between"><span>${esc(cat(c).emoji||"")} ${esc(cat(c).name)}</span><b class="amt">${fmt(v)}</b></div><div class="bar"><i style="width:${(v/mx*100).toFixed(1)}%"></i></div></div>`).join("")}</div>`:""}
   ${soon.length?`<h2>Próximos 10 dias</h2><div class="card">${soon.map(r=>`<div class="row"><span class="ic">${r.tipo==="in"?"↓":r.tipo==="transfer"?"⇄":"↑"}</span><span class="mid"><span class="t1">${esc(r.nome)}</span><span class="t2">${esc(dayLabel(r.proximo))} · ${esc(accName(r.conta))}</span></span><span class="amt ${r.tipo==="in"?"pos":""}">${r.tipo==="in"?"+":r.tipo==="out"?"−":""}${fmt(Math.round(Number(r.valor)*100))}</span></div>`).join("")}</div>`:""}
@@ -215,6 +215,9 @@ const monthNav=(lbl)=>`<div class="month"><button data-act="prev">‹</button><b
 function vMov(){const q=norm(S.q);let l=txs().filter(t=>t.type!=="aula"&&(q?true:ymOf(t.date)===S.month));
   if(q)l=l.filter(t=>norm([t.place,cat(t.cat).name,accName(t.acc),t.notes,(t.amt/100).toFixed(2).replace(".",",")].join(" ")).includes(q));
   if(S.fType)l=l.filter(t=>S.fType==="bet"?t.cat==="apostas"||t.cat==="apostas-ganhos":t.type===S.fType);
+  const byc=new Map();for(const t of l)if(t.type==="out")byc.set(t.cat,(byc.get(t.cat)||0)+t.amt);
+  const topc=[...byc.entries()].sort((a,b)=>b[1]-a[1]),mxc=topc[0]?.[1]||1;
+  if(S.fCat)l=l.filter(t=>t.cat===S.fCat&&t.type!=="transfer");
   l.sort((a,b)=>skey(b).localeCompare(skey(a)));
   const inn=l.filter(t=>t.type==="in").reduce((s,t)=>s+t.amt,0),out=l.filter(t=>t.type==="out").reduce((s,t)=>s+t.amt,0);
   const days=new Map();for(const t of l){if(!days.has(t.date))days.set(t.date,[]);days.get(t.date).push(t)}
@@ -223,6 +226,8 @@ function vMov(){const q=norm(S.q);let l=txs().filter(t=>t.type!=="aula"&&(q?true
   <input class="search" id="q" type="search" placeholder="Pesquisar loja, categoria, valor…" value="${esc(S.q)}" autocomplete="off">
   <div class="chips">${chip("","Tudo")}${chip("out","Gastos")}${chip("in","Entradas")}${chip("transfer","Transferências")}${chip("bet","Apostas")}</div>
   <div class="card pad"><div class="three"><div><span>Entradas</span><b class="pos">${fmt(inn)}</b></div><div><span>Gastos</span><b>${fmt(out)}</b></div><div><span>Saldo</span><b class="${inn-out<0?"neg":"pos"}">${fmtS(inn-out)}</b></div></div></div>
+  ${S.fCat?`<div class="chips"><button class="pill sm on" data-act="fcatm" data-k="">${esc(cat(S.fCat).emoji||"")} ${esc(cat(S.fCat).name)} ✕</button></div>`
+   :topc.length>1&&!q&&(!S.fType||S.fType==="out")?`<details class="card pad"${LS.get("catOpen",true)?" open":""} id="catd"><summary style="list-style:none;display:flex;justify-content:space-between;cursor:pointer"><b>Por categoria</b><span class="mut">${topc.length}</span></summary>${topc.map(([c,v])=>`<button style="display:block;width:100%;margin:12px 0 2px" data-act="fcatm" data-k="${esc(c)}"><div style="display:flex;justify-content:space-between"><span>${esc(cat(c).emoji||"")} ${esc(cat(c).name)}</span><b class="amt">${fmt(v)}</b></div><div class="bar"><i style="width:${(v/mxc*100).toFixed(1)}%"></i></div></button>`).join("")}</details>`:""}
   <div id="movlist">${[...days.entries()].map(([d,ts])=>{const n=ts.reduce((s,t)=>s+(t.type==="in"?t.amt:t.type==="out"?-t.amt:0),0);
     return`<div class="day"><b>${esc(dayLabel(d))}${q?" "+d.slice(0,4):""}</b><span>${n?fmtS(n):""}</span></div><div class="card">${ts.map(t=>txRow(t)).join("")}</div>`}).join("")||`<div class="empty">Nada aqui</div>`}</div>`}
 
@@ -363,9 +368,16 @@ function invSheet(id){const a=S.accounts.get(id),inv=invOf(id),iv=invVal(id);con
 /* ============ menu, folhas, toasts ============ */
 function menuSheet(){openSheet(`<div class="sh"><b>Carteira</b><button class="x" data-act="close">✕</button></div>
   <button class="cta" data-act="refresh">Atualizar agora</button>
+  <button class="cta sec" data-act="fixos">Fixos e subscrições</button>
   <button class="cta sec" data-act="reload">Recarregar a app</button>
   <button class="cta del" data-act="unlink">Desligar desta folha</button>
-  <div class="sub" style="text-align:center;margin-top:10px">versão 15 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
+  <div class="sub" style="text-align:center;margin-top:10px">versão 16 · ${S.queue.length?S.queue.length+" por enviar":"tudo guardado"}</div>`)}
+function fixosSheet(){const l=[...S.recur.values()].sort((a,b)=>(b.ativo==="1")-(a.ativo==="1")||String(a.proximo).localeCompare(String(b.proximo)));
+  const mo=l.filter(r=>r.ativo==="1"&&r.tipo==="out").reduce((s,r)=>s+Math.round(Number(r.valor)*100),0);
+  openSheet(`<div class="sh"><b>Fixos e subscrições</b><button class="x" data-act="close">✕</button></div>
+  <div class="sub">Lançados sozinhos todos os dias às 6h. Subscrições: ${fmt(mo)} por mês.</div>
+  ${l.map(r=>`<div class="row${r.ativo==="1"?"":" off"}"><span class="ic">${r.tipo==="in"?"↓":r.tipo==="transfer"?"⇄":"↑"}</span><span class="mid"><span class="t1">${esc(r.nome)}</span><span class="t2">${r.ativo==="1"?"próximo "+esc(String(r.proximo||"").split("-").reverse().join("/")):"desligado"} · ${esc(accName(r.conta))}</span></span>
+  <span class="amt">${fmt(Math.round(Number(r.valor)*100))}<small><button class="pill sm ${r.ativo==="1"?"ghost":"green"}" style="margin-top:4px" data-act="fixtog" data-id="${esc(r.id)}">${r.ativo==="1"?"desligar":"ligar"}</button></small></span></div>`).join("")}`)}
 function openSheet(h){$("#sheetin").innerHTML=h;$("#sheet").hidden=false;$("#scrim").hidden=false;$("#sheet").scrollTop=0}
 function closeSheet(){$("#sheet").hidden=true;$("#scrim").hidden=true;S.form=null;S.au=null}
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
@@ -380,6 +392,8 @@ document.addEventListener("click",e=>{const tb=e.target.closest("[data-tab]");if
   else if(a==="menu")menuSheet();
   else if(a==="refresh"){closeSheet();refresh(true)}
   else if(a==="reload")location.reload();
+  else if(a==="fixos")fixosSheet();
+  else if(a==="fixtog"){const r=S.recur.get(id);if(!r)return;const n={...r,ativo:r.ativo==="1"?"":"1"};send({a:"recur",row:n});fixosSheet()}
   else if(a==="unlink"){if(el.dataset.sure){LS.set("api","");S.api="";closeSheet();draw()}else{el.dataset.sure=1;el.textContent="Toca outra vez para confirmar"}}
   else if(a==="connect"){const u=$("#apiurl").value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("O link tem de acabar em /exec");S.api=u;LS.set("api",u);draw();refresh(true)}
   else if(a==="add"){if(S.tab==="aulas"){S.au={id:null,date:today(),time:"",end:"",place:AU_SC1,act:"DigitALL",amt:1600,tr:0,on:true,note:""};auForm()}else openForm()}
@@ -389,8 +403,10 @@ document.addEventListener("click",e=>{const tb=e.target.closest("[data-tab]");if
   else if(a==="fcat"){formRead();S.form.cat=k;formDraw()}
   else if(a==="save")formSave();
   else if(a==="del"){if(el.dataset.sure){send({a:"del",id:S.form.id});closeSheet();toast("Apagado")}else{el.dataset.sure=1;el.textContent="Toca outra vez para apagar"}}
-  else if(a==="prev"||a==="next"){const n=a==="prev"?-1:1;if(S.tab==="aulas"){const s=S.invP||auStart(today());S.invP=`${addMonths(ymOf(s),n)}-25`}else{S.month=addMonths(S.month,n);S.q=""}draw()}
-  else if(a==="ftype"){S.fType=k;draw()}
+  else if(a==="prev"||a==="next"){const n=a==="prev"?-1:1;if(S.tab==="aulas"){const s=S.invP||auStart(today());S.invP=`${addMonths(ymOf(s),n)}-25`}else{S.month=addMonths(S.month,n);S.q="";S.fCat=""}draw()}
+  else if(a==="ftype"){S.fType=k;S.fCat="";draw()}
+  else if(a==="fcatm"){S.fCat=k;draw();scrollTo(0,0)}
+  else if(a==="confirmall"){if(!el.dataset.sure){el.dataset.sure=1;el.textContent="toca outra vez para confirmar todos";return}for(const t of pending())send({a:"put",row:toRow({...t,review:false})});toast("Tudo confirmado")}
   else if(a==="acc")accSheet(id);
   else if(a==="accfix")accFix();
   else if(a==="accmov"){S.q=accName(S.accId);S.tab="mov";closeSheet();draw();scrollTo(0,0)}
@@ -411,6 +427,7 @@ document.addEventListener("click",e=>{const tb=e.target.closest("[data-tab]");if
   else if(a==="invd")invSheet(id);
 });
 document.addEventListener("input",e=>{if(e.target.id==="q"){S.q=e.target.value;const pos=e.target.selectionStart;draw();const q=$("#q");q.focus();q.setSelectionRange(pos,pos)}});
+document.addEventListener("toggle",e=>{if(e.target.id==="catd")LS.set("catOpen",e.target.open)},true);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.api)refresh()});
 
 /* arranque: mostra já o que está guardado no telemóvel e depois vai buscar à folha */
