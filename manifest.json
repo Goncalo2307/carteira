@@ -10,13 +10,13 @@
  "lang": "pt-PT",
  "icons": [
   {
-   "src": "rumo-192.png",
+   "src": "rumo-192.png?v=14",
    "sizes": "192x192",
    "type": "image/png",
    "purpose": "any maskable"
   },
   {
-   "src": "rumo-512.png",
+   "src": "rumo-512.png?v=14",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "any maskable"
