@@ -324,7 +324,7 @@ function spendInfo(){const td=today(),rs=recs().filter(r=>r.ativo==="1"&&r.proxi
 function spendSheet(){const x=spendInfo(),all=accs().filter(a=>!isInv(a));openSheet(`<div class="shead"><b>Podes gastar hoje</b><button class="x" data-act="close" aria-label="Fechar">${ico("x")}</button></div>
   <div class="board"><div class="kv"><span>Dinheiro nas contas do dia a dia</span><b>${fmt(x.saldo)}</b>
   ${x.fix.map(f=>`<span>${esc(f.n)} <span class="dim">a ${+f.d.slice(8)} de ${MES[+f.d.slice(5,7)-1]}</span></span><b class="down">−${fmt(f.v)}</b>`).join("")}
-  ${x.obj?`<span>Guardado para objetivos</span><b class="down">−${fmt(x.obj)}</b>`:""}${x.ritmo?`<span>Para os objetivos até lá</span><b class="down">−${fmt(x.ritmo)}</b>`:""}${x.pagar?`<span>Dia de pagamento por fazer</span><b class="down">−${fmt(x.pagar)}</b>`:""}${x.reserva?`<span>Reserva que não tocas</span><b class="down">−${fmt(x.reserva)}</b>`:""}
+  ${x.obj?`<span>Guardado para objetivos</span><b class="down">−${fmt(x.obj)}</b>`:""}${x.ritmo?`<span>Pôr de lado até lá para ${goals().filter(g=>goalPlan(g).dl).map(g=>esc(g.n)).join(", ")}</span><b class="down">−${fmt(x.ritmo)}</b>`:""}${x.pagar?`<span>Dia de pagamento por fazer</span><b class="down">−${fmt(x.pagar)}</b>`:""}${x.reserva?`<span>Reserva que não tocas</span><b class="down">−${fmt(x.reserva)}</b>`:""}
   <span class="tot">Livre até ${x.fim.slice(8)}/${x.fim.slice(5,7)}${x.quem?` (${esc(x.quem)})`:""}</span><b class="tot">${fmt(x.livre)}</b>
   <span>Com o que já gastaste hoje, a dividir por ${x.dias} dia${x.dias>1?"s":""}</span><b>${fmt(x.porDia)}</b><span>Já gasto hoje${(p=>p?`<span class="dim">, inclui ${fmt(p)} por confirmar</span>`:"")(flows().filter(t=>t.review&&t.type==="out"&&t.date===today()&&t.src!=="recorrente"&&x.ac.some(a=>a.id===t.acc)).reduce((s,t)=>s+t.amt,0))}</span><b class="down">−${fmt(x.hoje)}</b><span class="tot">Resta hoje</span><b class="tot ${x.resta<0?"down":"up"}">${fmt(x.resta)}</b></div></div>
   <div><span class="lbl">Contas do dia a dia</span><div class="chips">${all.map(a=>`<button class="chip${isSave(a)?"":" on"}" data-act="dayacc" data-id="${esc(a.id)}"${/poup/i.test(a.kind||"")?" disabled":""}>${esc(a.name)}</button>`).join("")}</div></div>
@@ -364,7 +364,15 @@ function weekSheet(){const h=today(),a=addDays(h,-6),b=addDays(h,-13),L=flows().
 const med=v=>{const a=v.slice().sort((x,y)=>x-y),n=a.length;return n?n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2:null};
 const nights=n=>{const a=addDays(today(),-n+1);return[...S.corpo.values()].filter(x=>x.s&&x.data>=a&&x.data<=today()).sort((p,q)=>p.data.localeCompare(q.data))};
 const toMin=h=>{const[a,b]=String(h).split(":").map(Number);return a*60+b};
-function bedtime(){const n=nights(14).filter(x=>x.wake);if(n.length<5)return null;const w=med(n.map(x=>toMin(x.wake))),need=Math.max(7,Math.min(9,med(n.map(x=>x.need||7.5)))),t=((w-need*60)%1440+1440)%1440,r=Math.round(t/5)*5%1440;return{h:pad(Math.floor(r/60))+":"+pad(r%60),need,w:pad(Math.floor(w/60))+":"+pad(Math.round(w%60)%60)}}
+/* a hora de acordar: a que escolheste (só para esse dia ou sempre); senão a do costume, ou mais cedo se a primeira aula o pedir */
+const acordaDia=()=>agoraH()<6&&!dia().s?today():addDays(today(),1),h5=m=>horaTx((((m%1440)+1440)%1440)/60);
+function horaAcordar(){const d=acordaDia(),c=S.config.acordar||{},n=nights(14).filter(x=>x.wake),cos=n.length<5?null:Math.round(med(n.map(x=>toMin(x.wake)))),a=aulasDia(d).find(t=>/^\d/.test(t.time||"")&&t.method!=="nao"),ca=a?toMin(a.time)-60:null,o={d,cos,aula:a};
+  if(S.acT!=null)return{...o,w:S.acT,k:"dia"};if(c.d===d&&hN(c.hd)!=null)return{...o,w:toMin(c.hd),k:"dia"};if(hN(c.h)!=null)return{...o,w:toMin(c.h),k:"sempre"};
+  if(ca!=null&&(cos==null||ca<cos))return{...o,w:ca,k:"aula"};return cos==null?null:{...o,w:cos,k:"costume"}}
+const porqueAc=a=>a.k==="dia"||a.k==="sempre"?"a hora que escolheste":a.k==="aula"?`uma hora antes da aula das ${a.aula.time}`:"a hora a que costumas acordar";
+function bedtime(){const a=horaAcordar();if(!a)return null;const n=nights(14).filter(x=>x.wake),w=a.w,need=Math.max(7,Math.min(9,n.length?med(n.map(x=>x.need||7.5)):7.5)),r=Math.round((((w-need*60)%1440)+1440)%1440/5)*5%1440;return{h:h5(r),need,w:h5(w),a}}
+function acordarSheet(){const a=horaAcordar(),q=a?.d===today()?"hoje":"amanhã",c=S.config.acordar||{};openSheet(`${cab("Acordar "+q)}<p class="note" style="margin:0">${a?`Está às <b>${h5(a.w)}</b>: ${porqueAc(a)}.`:"Ainda não há noites que cheguem para saber a tua hora."}${a?.cos!=null?` Pelas tuas últimas duas semanas na Whoop, costumas acordar às ${h5(a.cos)}.`:""}${a?.aula?` A primeira aula é às ${esc(a.aula.time)}.`:""}</p><div><span class="lbl">Quero acordar às</span><input id="ac_h" type="time" value="${a?h5(a.w):"08:30"}"></div><button class="save" data-act="acsave" data-k="dia">Só ${q}</button><button class="btn alt" data-act="acsave" data-k="sempre">Todos os dias</button>${c.h||c.d===a?.d&&c.hd?`<button class="btn alt" data-act="acsave" data-k="auto">Voltar à hora automática</button>`:""}<p class="note">Isto acerta a hora de te deitares. Não toca: o despertador continua a ser o do iPhone.</p>`)}
+function acGuarda(k,h){const c={...(S.config.acordar||{})},d=acordaDia();if(k==="dia"){c.d=d;c.hd=h}else{delete c.d;delete c.hd;if(k==="sempre")c.h=h;else delete c.h}send({a:"config",config:{...S.config,acordar:c}})}
 function sleepMoney(){const o=riskData(),r=calcSono(o);if(!r.pronto)return`<div class="note" style="margin:0">Preciso de 10 noites curtas (menos de 6 h) e 10 normais, em dias com movimentos registados. Tens ${r.nc} e ${r.nb}.</div>`;
   const day=new Map();for(const t of flows())if(t.type==="out"&&!isBet(t)&&t.src!=="recorrente"&&t.cat!=="subscricoes"&&t.cat!=="viagens"&&t.cat!=="pessoas")day.set(t.date,(day.get(t.date)||0)+t.amt);
   const l=o.corpo.filter(x=>x.sono&&x.data<o.hoje&&x.data>=o.desde),A=l.filter(x=>x.sono<6).map(x=>day.get(x.data)||0),B=l.filter(x=>x.sono>=6).map(x=>day.get(x.data)||0),av=v=>v.reduce((a,b)=>a+b,0)/v.length,vr=v=>{const m=av(v);return v.reduce((a,b)=>a+(b-m)**2,0)/(v.length-1)},ep=Math.sqrt(vr(A)/A.length+vr(B)/B.length),gc=ep>0&&Math.abs(av(A)-av(B))/ep>=2,pc=v=>Math.round(v*100)+"%";
@@ -1305,6 +1313,8 @@ document.addEventListener("click",async e=>{
   else if(a==="porque")porqueSheet();
   else if(a==="sinais")sinaisSheet();
   else if(a==="sono")sonoSheet();
+  else if(a==="acordar")acordarSheet();
+  else if(a==="acsave"){const k=el.dataset.k,h=$("#ac_h").value;if(k!=="auto"&&hN(h)==null){erro("Escolhe a hora");return}acGuarda(k,h);closeSheet();render();feito(k==="auto"?"Hora automática":`Acordar às ${h}`)}
   else if(a==="sonodia")sonoSheet(el.dataset.d);
   else if(a==="diario")diarioSheet(+el.dataset.n||30);
   else if(a==="umdia")umDia(el.dataset.d);
@@ -1502,24 +1512,39 @@ function prepara(){gl=gl||cv.getContext("webgl2");if(!gl)return false;const S=(t
 function plano(){if(!c2){c2=document.createElement("canvas");$("#fundo").append(c2);g2=c2.getContext("2d")}c2.hidden=false;cv.hidden=true;tamanho()}
 function tamanho(){for(const c of[cv,c2])if(c){const w=Math.round(W*dpr),h=Math.round(H*dpr);if(c.width!==w||c.height!==h){c.width=w;c.height=h}c.style.width=W+"px";c.style.height=H+"px"}}
 function mede(w,h){const d=Math.min(2,devicePixelRatio||1,dpr||2)||1;if(w===W&&h===H&&d===dpr&&cv)return;W=w;H=h;dpr=d;if(!cv)liga();tamanho();pinta()}
-const mexe=()=>bgT<1||ceuV||iV||lista.some(q=>q.viva);
-function acorda(){if(raf)return;if(document.hidden||calmo()){for(const q of[...vivas.values()])if(q.sai)vivas.delete(q.id);else{q.c.set(q.t);q.v.fill(0);q.viva=false;q.esp=0}bgT=1;ceuC.set(ceuT);ceuV=false;iC.fill(0);iT.fill(0);iW.fill(0);iV=false;arruma();pinta();return}ult=0;raf=requestAnimationFrame(quadro)}
-function arruma(){lista=[...vivas.values()].sort((a,b)=>a.ord-b.ord||a.t[1]-b.t[1])}
+/* peças agarradas: a peça segue o dedo, as vizinhas são arrastadas um pouco e os textos vão com elas */
+const puxos=new Map(),od=q=>q.ord+(q.sb||0);let txs0=[];
+const desv=id=>{let x=0,y=0;for(const p of puxos.values()){const f=p.f.get(id);if(f===1){x+=p.x;y+=p.y}else if(f){x+=p.lx*f;y+=p.ly*f}}return[x,y]};
+function agarra(id,ids){const q=vivas.get(id);if(!q||q.sai)return false;let p=puxos.get(id);if(p){p.on=true;p.par=false;return true}const a=q.t,m=[a[0],a[1],a[0]+a[2],a[1]+a[3]],f=new Map(),g=new Set(ids||[id]);g.add(id);
+ for(const o of vivas.values()){const t=o.t,cx=t[0]+t[2]/2,cy=t[1]+t[3]/2;if(g.has(o.id)||q.p.ct&&o.p.ct===q.p.ct||o.ord>q.ord&&t[2]*t[3]<a[2]*a[3]&&cx>m[0]&&cx<m[2]&&cy>m[1]&&cy<m[3]){f.set(o.id,1);o.sb=20;continue}
+  if(o.p.ct&&vivas.has(o.p.ct)&&o.id!==o.p.ct){o.junto=o.p.ct;continue}
+  if(o.ord<1||o.mat===1||o.mat===9||o.p.toca===false)continue;const d=Math.hypot(Math.max(m[0]-t[0]-t[2],t[0]-m[2],0),Math.max(m[1]-t[1]-t[3],t[1]-m[3],0));f.set(o.id,.2*Math.exp(-d/80))}
+ for(const o of vivas.values())if(o.junto){const v=f.get(o.junto);if(v&&!f.has(o.id))f.set(o.id,v);o.junto=null}
+ puxos.set(id,{f,x:0,y:0,vx:0,vy:0,tx:0,ty:0,lx:0,ly:0,z:0,on:true,par:false});arruma();religa();return true}
+function religa(){const g=$("#graf");if(!g||!puxos.size)return;const[x0,y0]=poeXY(g);txs0=[...g.children].map(e=>{const k=e.dataset.peca||e.dataset.k,m=e.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px/),R=m&&[x0+ +m[1],y0+ +m[2],e.offsetWidth,e.offsetHeight];if(vivas.has(k))return[e,k,R];if(!m)return[e,""];const X=x0+ +m[1]+e.offsetWidth/2,Y=y0+ +m[2]+e.offsetHeight/2;let r="";for(const q of lista){const t=q.t;if(q.ord>=1&&X>=t[0]&&X<=t[0]+t[2]&&Y>=t[1]&&Y<=t[1]+t[3])r=q.id}return[e,r,R]})}
+function leva0(){for(const[e,id,r]of txs0){const[x,y]=id?desv(id):[0,0];e.style.translate=x||y?`${x.toFixed(1)}px ${y.toFixed(1)}px`:"";if(e.dataset.peca||e.tagName==="LABEL")continue;let tapa=false;/* o nome de uma vizinha não se escreve por cima da peça que lhe passa à frente */if(r)for(const p of puxos.values()){if(p.f.get(id)!==1)for(const[i,f]of p.f){const t=f===1&&vivas.get(i)?.t;if(t&&r[0]+x<t[0]+p.x+t[2]&&r[0]+x+r[2]>t[0]+p.x&&r[1]+y<t[1]+p.y+t[3]&&r[1]+y+r[3]>t[1]+p.y)tapa=true}}e.style.opacity=tapa?0:""}if(!puxos.size)txs0=[]}
+function solta0(id){puxos.delete(id);for(const q of vivas.values())q.sb=0;for(const p of puxos.values())for(const[i,f]of p.f)if(f===1&&vivas.has(i))vivas.get(i).sb=20}
+function anda(dt,n,h){for(const[id,p]of puxos){if(p.par)continue;const K=p.on?520:150,C=p.on?34:8.5;for(let j=0;j<n;j++){p.vx+=(K*(p.tx-p.x)-C*p.vx)*h;p.vy+=(K*(p.ty-p.y)-C*p.vy)*h;p.x+=p.vx*h;p.y+=p.vy*h}const e=1-Math.exp(-dt*11);p.lx+=(p.x-p.lx)*e;p.ly+=(p.y-p.ly)*e;p.z+=((p.on?1:0)-p.z)*e;
+  if(Math.hypot(p.vx,p.vy)<2&&Math.hypot(p.tx-p.x,p.ty-p.y)<.15&&Math.hypot(p.x-p.lx,p.y-p.ly)<.3){p.x=p.lx=p.tx;p.y=p.ly=p.ty;if(p.on)p.par=true;else{solta0(id);arruma()}}}}
+const mexe=()=>bgT<1||ceuV||iV||[...puxos.values()].some(p=>!p.par)||lista.some(q=>q.viva);
+function acorda(){if(raf)return;if(document.hidden||calmo()){for(const q of[...vivas.values()])if(q.sai)vivas.delete(q.id);else{q.c.set(q.t);q.v.fill(0);q.viva=false;q.esp=0}bgT=1;ceuC.set(ceuT);ceuV=false;iC.fill(0);iT.fill(0);iW.fill(0);iV=false;for(const[id,p]of puxos){p.x=p.lx=p.tx;p.y=p.ly=p.ty;p.vx=p.vy=0;if(!p.on)solta0(id)}arruma();pinta();return}ult=0;raf=requestAnimationFrame(quadro)}
+function arruma(){lista=[...vivas.values()].sort((a,b)=>od(a)-od(b)||a.t[1]-b.t[1])}
 function quadro(t){raf=0;const bruto=ult?t-ult:0,dt=ult?Math.min(bruto/1000,.1):1/120;ult=t;if(bruto>20&&bruto<120&&Math.abs(bruto-33.4)>2.5&&++lentos>=6&&dpr>1.5){dpr=1.5;lentos=0;tamanho()}
  const n=Math.max(1,Math.round(dt*240)),h=dt/n;let tira=false;bgT=Math.min(1,bgT+dt/.26);if(ceuV){const z=1-Math.exp(-dt*11);let d=0;for(let i=0;i<52;i++){const e=ceuT[i]-ceuC[i];d=Math.max(d,Math.abs(e)/(i>47&&i<50?300:1));ceuC[i]+=e*z}if(d<.002){ceuC.set(ceuT);ceuV=false}}
  if(iV){let par=true;for(let i=0;i<2;i++){for(let j=0;j<n;j++){iW[i]+=(110*(iT[i]-iC[i])-(iT[i]?15:6.5)*iW[i])*h;iC[i]+=iW[i]*h}if(Math.abs(iW[i])<.15&&Math.abs(iT[i]-iC[i])<.03){iC[i]=iT[i];iW[i]=0}else par=false}if(par)iV=false}
+ if(puxos.size)anda(dt,n,h);
  for(const q of lista){if(!q.viva)continue;if(q.esp>0){q.esp-=dt;continue}const{c,v,t}=q,K=q.k,C=q.am;let par=true;for(let i=0;i<11;i++){let x=c[i],w=v[i];const a=t[i];if(x===a&&w===0)continue;for(let j=0;j<n;j++){w+=(K*(a-x)-C*w)*h;x+=w*h}const e=i>5&&i<9?.002:.04;if(Math.abs(w)<e*4&&Math.abs(a-x)<e){x=a;w=0}else par=false;c[i]=x;v[i]=w}
   const d=t[11]-c[11];if(d){const s=dt/(q.sai?.14:.26);c[11]=Math.abs(d)<=s?t[11]:c[11]+Math.sign(d)*s;if(c[11]!==t[11])par=false}
   if(q.sai&&c[11]<=0){vivas.delete(q.id);tira=true}if(par)q.viva=false}
  if(tira)arruma();pinta();if(mexe())raf=requestAnimationFrame(quadro)}
-function pinta(){if(!cv)return;desenhos++;const m=bgT*bgT*(3-2*bgT);for(let i=0;i<3;i++)fb[i]=bgA[i]+(bgB[i]-bgA[i])*m;const b=fb;if(!gl)return pinta2(b);if(gl.isContextLost())return;
- let n=0;const mete=(q,k)=>{const o=n*F,c=q.c,pr=q.id===toque?1:0;dados[o]=c[0];dados[o+1]=c[1]+(pr?1.5:0);dados[o+2]=Math.max(0,c[2]);dados[o+3]=Math.max(0,c[3]);dados[o+4]=c[4];dados[o+5]=pr&&c[5]>3?c[5]-3:c[5];dados[o+6]=q.mat;dados[o+7]=Math.max(0,Math.min(1,c[11]));dados[o+8]=c[6];dados[o+9]=c[7];dados[o+10]=c[8];dados[o+11]=k;dados[o+12]=c[9];dados[o+13]=c[10];dados[o+14]=q.sem;dados[o+15]=0;n++};
- dados.fill(0,0,F);dados[2]=W;dados[3]=H;dados[11]=2;n=1;for(let i=0;i<lista.length&&n<T*2-1;){let j=i;while(j<lista.length&&lista[j].ord===lista[i].ord)j++;for(let k=i;k<j&&n<T*2;k++){const q=lista[k];if(q.c[5]>.6&&q.mat!==3&&q.mat!==1)mete(q,0)}for(let k=i;k<j&&n<T*2;k++)mete(lista[k],1);i=j}
+function pinta(){if(!cv)return;desenhos++;if(txs0.length)leva0();const px=puxos.size>0,lev=id=>{let z=0;for(const p of puxos.values())if(p.f.get(id)===1)z=Math.max(z,p.z);return z};const m=bgT*bgT*(3-2*bgT);for(let i=0;i<3;i++)fb[i]=bgA[i]+(bgB[i]-bgA[i])*m;const b=fb;if(!gl)return pinta2(b);if(gl.isContextLost())return;
+ let n=0;const mete=(q,k)=>{const o=n*F,c=q.c,pr=q.id===toque?1:0;const[ex,ey]=px?desv(q.id):[0,0];dados[o]=c[0]+ex;dados[o+1]=c[1]+ey+(pr?1.5:0);dados[o+2]=Math.max(0,c[2]);dados[o+3]=Math.max(0,c[3]);dados[o+4]=c[4];dados[o+5]=(pr&&!px&&c[5]>3?c[5]-3:c[5])+(px&&c[5]>2?lev(q.id)*8:0);dados[o+6]=q.mat;dados[o+7]=Math.max(0,Math.min(1,c[11]));dados[o+8]=c[6];dados[o+9]=c[7];dados[o+10]=c[8];dados[o+11]=k;dados[o+12]=c[9];dados[o+13]=c[10];dados[o+14]=q.sem;dados[o+15]=0;n++};
+ dados.fill(0,0,F);dados[2]=W;dados[3]=H;dados[11]=2;n=1;for(let i=0;i<lista.length&&n<T*2-1;){let j=i;while(j<lista.length&&od(lista[j])===od(lista[i]))j++;for(let k=i;k<j&&n<T*2;k++){const q=lista[k];if(q.c[5]>.6&&q.mat!==3&&q.mat!==1)mete(q,0)}for(let k=i;k<j&&n<T*2;k++)mete(lista[k],1);i=j}
  gl.viewport(0,0,cv.width,cv.height);gl.bufferSubData(gl.ARRAY_BUFFER,0,dados,0,n*F);gl.uniform2f(un.res,W,H);gl.uniform2f(un.inc,iC[0],iC[1]);gl.uniform1f(un.px,1/dpr);gl.uniform1f(un.noite,noite);gl.uniform1f(un.forte,matchMedia("(prefers-contrast:more)").matches?1:0);gl.uniform3fv(un.bg,b);gl.uniform3fv(un.ceu,ceuC.subarray(0,48));gl.uniform4fv(un.sol,ceuC.subarray(48));crep?gl.uniform3f(un.luz,1.06,1,.9):gl.uniform3f(un.luz,1,1,1);noite?gl.uniform3f(un.tinta,.63,.6,.69):gl.uniform3f(un.tinta,.05,.04,.07);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n)}
 /* sem WebGL: as mesmas peças, cor lisa, sombra deslocada e uma aresta clara */
 function pinta2(b){const g=g2,css=(c,a=1)=>`rgba(${[0,1,2].map(i=>{const v=Math.max(0,Math.min(1,c[i]));return Math.round(255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055))}).join()},${a})`,rr=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,Math.max(0,Math.min(r,w/2,h/2)))};
  g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle=css(b);g.fillRect(0,0,W,H);
- for(const q of lista){const c=q.c,[x,y,w,h,r]=c,alt=c[5],k=[c[6],c[7],c[8]];if(w<=0||h<=0)continue;g.globalAlpha=Math.max(0,Math.min(1,c[11]));const bola=q.mat===6||q.mat===10,R=bola?w/2:r;
+ for(const q of lista){const c=q.c,[gx,gy]=desv(q.id),x=c[0]+gx,y=c[1]+gy,[,,w,h,r]=c,alt=c[5],k=[c[6],c[7],c[8]];if(w<=0||h<=0)continue;g.globalAlpha=Math.max(0,Math.min(1,c[11]));const bola=q.mat===6||q.mat===10,R=bola?w/2:r;
   const forma=(dx=0,dy=0)=>{if(q.mat===10){const X=x+w/2+dx,Y=y+h/2+dy,z=w/2,f=-.5+(c[10]||0)/z,co=Math.cos(f),si=Math.sin(f),P=(a,b)=>[X+(a*co-b*si)*z,Y+(a*si+b*co)*z];g.beginPath();for(const l of[[[-.4,-.1],[.4,-.1],[.4,.1],[-.4,.1]],[[-.89,-.42],[-.39,-.42],[-.39,.42],[-.89,.42]],[[.39,-.42],[.89,-.42],[.89,.42],[.39,.42]]]){l.forEach((q,i)=>i?g.lineTo(...P(...q)):g.moveTo(...P(...q)));g.closePath()}return}if(q.mat===7){g.beginPath();g.moveTo(x+w/2+dx,y+h/2+dy);g.arc(x+w/2+dx,y+h/2+dy,w/2,c[9]-Math.PI/2,c[10]-Math.PI/2);g.closePath()}else if(q.mat===5&&c[9]>.5){g.beginPath();g.ellipse(x+w/2+dx,y+h/2+dy,w/2,h/2,0,0,7)}else rr(x+dx,y+dy,w,h,R)};
   if(alt>0&&q.mat!==3){g.fillStyle=`rgba(0,0,0,${noite?.34:.18})`;forma(Math.min(6,alt*.35),Math.min(8,alt*.45)+2);g.fill()}
   forma();if(q.mat===9){const l=g.createLinearGradient(0,y,0,y+h);for(let i=0;i<16;i++)l.addColorStop(i/15,css(ceuC.subarray(i*3,i*3+3)));g.fillStyle=l;g.fill();g.strokeStyle=noite?"rgba(255,255,255,.22)":"rgba(20,10,30,.28)";g.lineWidth=1;g.stroke()}
@@ -1528,7 +1553,7 @@ function pinta2(b){const g=g2,css=(c,a=1)=>`rgba(${[0,1,2].map(i=>{const v=Math.
 function riscos(X,Y,a,b,pd){const g=g2,L=(...p)=>{g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(p[2],p[3]);g.stroke()};g.save();g.strokeStyle="rgba(255,255,255,.7)";g.lineWidth=2;g.strokeRect(X-a,Y-b,2*a,2*b);L(X,Y-b,X,Y+b);if(pd){const s=a*.7;L(X-s,Y-b,X-s,Y+b);L(X+s,Y-b,X+s,Y+b);L(X-s,Y,X+s,Y)}else{g.beginPath();g.arc(X,Y,Math.min(b-4,a*.56),0,7);g.stroke();for(const[W,H]of[[a*.21,b*.6],[a*.088,b*.32]]){g.strokeRect(X-a,Y-H,W,2*H);g.strokeRect(X+a-W,Y-H,W,2*H)}}g.restore();g.beginPath()}
 return{MAT,hex,
  /* o: {ja, fundo:'#hex', noite, crep, novo:true ao mudar de ecrã, entra(id), sai(id) -> retângulo} */
- cena(l,o={}){if(!cv)liga();l=l.slice(0,T);const ja=o.ja,vis=new Set();let mudou=false;
+ cena(l,o={}){if(!cv)liga();if(o.novo&&puxos.size){for(const id of[...puxos.keys()])solta0(id);leva0()}l=l.slice(0,T);const ja=o.ja,vis=new Set();let mudou=false;
   if(o.fundo){const b=hex(o.fundo);if(b.some((v,i)=>v!==bgB[i])||noite!==(o.noite?1:0)||crep!==(o.crep?1:0)){bgA=fb.slice();bgB=b;bgT=ja?1:0;noite=o.noite?1:0;crep=o.crep?1:0;mudou=true}}
   if(o.ceu){let d=false;o.ceu.cor.forEach((x,i)=>ceuT.set(x,i*3));ceuT.set(o.ceu.sol,48);for(let i=0;i<52;i++)if(Math.abs(ceuT[i]-ceuC[i])>1e-4)d=true;if(d){mudou=true;if(ja||o.novo){ceuC.set(ceuT);ceuV=false}else ceuV=true}}
   const a=SP();for(const p of l){vis.add(p.id);poe(a,p);let q=vivas.get(p.id);if(!q){q={id:p.id,c:SP(),v:SP(),t:SP(),k:170,am:24,esp:0,sem:hash(p.id)%97/9};q.t.set(a);q.c.set(a);if(!ja){const e=o.entra?.(p.id);if(e){poe(q.c,{...p,...e});q.c[11]=e.op??1}else if(p.carimbo){q.c.set([a[0]-7,a[1]-7,a[2]+14,a[3]+14,a[4]+4,30]);q.c[11]=.55;q.k=420;q.am=32}else if(o.novo){q.c[11]=0;q.c[5]=a[5]>0?0:a[5];q.c[1]+=a[5]>0?5:0;q.esp=.1}else if(p.cai!==false&&a[5]>0){q.c[11]=.2;q.c[1]-=60;q.k=260;q.am=28}else q.c[11]=0;q.viva=true}vivas.set(p.id,q);mudou=true}
@@ -1537,8 +1562,13 @@ return{MAT,hex,
   for(const q of vivas.values())if(!vis.has(q.id)&&!q.sai){mudou=true;if(ja){vivas.delete(q.id);continue}const s=o.sai?.(q.id);if(s){poe(q.t,{...q.p,...s});q.t[11]=0;q.c[11]=2.2}else{q.t[11]=0;q.t[5]=q.t[5]>0?0:q.t[5]}q.sai=true;q.viva=true}
   if(!mudou)return;arruma();if(ja)pinta();else acorda()},
  /* inclina a luz, as alturas e os líquidos: segue o dedo e, ao largar, balança até parar */
- inclina(x,y,emp){if(calmo())return;if(emp){iW[0]+=x;iW[1]+=y}else{iT[0]=x;iT[1]=y}iV=true;acorda()},agora:id=>vivas.get(id)?.c,
+ inclina(x,y,emp){if(calmo())return;if(emp){iW[0]+=x;iW[1]+=y}else{iT[0]=x;iT[1]=y}iV=true;acorda()},
+ /* agarra(id, ids do mesmo grupo), puxa(id, x, y) e solta(id); salta(id) é o pulo de um toque */
+ agarra(id,ids){const r=agarra(id,ids);if(r)acorda();return r},puxa(id,x,y){const p=puxos.get(id);if(p){p.tx=x;p.ty=y;p.par=false;acorda()}},solta(id){const p=puxos.get(id);if(p){p.on=false;p.par=false;p.tx=p.ty=0;acorda()}},
+ salta(id){if(calmo()||!agarra(id))return;const p=puxos.get(id);p.on=false;p.tx=p.ty=0;p.vy-=190;acorda()},religa,desvio:desv,agora:id=>vivas.get(id)?.c,
  em(x,y){let r=null;for(const q of lista)if(!q.sai&&q.p.toca!==false&&q.p.ord>0){const t=q.t,f=q.p.folga||0;if(x>=t[0]-f&&x<=t[0]+t[2]+f&&y>=t[1]-f&&y<=t[1]+t[3]+f)r=q.id}return r},
+ /* a peça de cima que se vê neste ponto, mesmo que não responda a toques */
+ sob(x,y){let r="";for(const q of lista){const t=q.t;if(!q.sai&&q.mat!==1&&q.mat!==9&&q.id!=="campo"&&(t[5]>0||q.mat===3)&&t[3]>10&&x>=t[0]&&x<=t[0]+t[2]&&y>=t[1]&&y<=t[1]+t[3])r=q.id}return r},
  renomeia(a,b){const q=vivas.get(a);if(q&&!vivas.has(b)){vivas.delete(a);q.id=b;vivas.set(b,q)}},
  mede,pinta,carrega(id){id=id||"";if(id===toque)return;toque=id;if(!raf)pinta()},tem:id=>vivas.has(id),onde:id=>vivas.get(id)?.t,
  volta(){if(perdido&&!trocou&&Date.now()-perdido>1000){trocou=1;cv.remove();cv=null;gl=null;perdido=0;liga();pinta()}},
@@ -1633,7 +1663,7 @@ function escreve(g,c,ja,novo){g.classList.toggle("ja",!!ja);if(novo){g.classList
   const poe=(k,tag,f)=>{let e=tem.get(k);if(e&&e.tagName!==tag){e.remove();e=null}tem.delete(k);const n=!e;if(n){e=document.createElement(tag);e.dataset.k=k;e.className="novo"}f(e,n);if(n){g.appendChild(e);if(!ja)setTimeout(()=>e.classList.remove("novo"),g.classList.contains("vem")?500:320)}};
   for(const t of c.t)poe(t.k,t.tag||"DIV",(e,n)=>{const cl=(t.risco?"risco ":t.hb?"hb ":"rt ")+t.cls+(n&&!ja?" novo":"");if(e.className!==cl)e.className=cl;if(e._h!==t.html){e.innerHTML=t.html;e._h=t.html}e.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px)`+(t.vem?` translate(${t.vem})`:"");e.style.width=t.w?t.w.toFixed(1)+"px":"";e.style.height=t.h?t.h.toFixed(1)+"px":"";e.style.fontSize=t.px?t.px+"px":"";if(!t.hb)e.setAttribute("aria-hidden","true")});
   for(const b of c.b)poe("b:"+b.id,"BUTTON",e=>{e.className="tq";e.dataset.peca=b.id;e.setAttribute("aria-label",b.al);e.style.transform=`translate(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px)`;e.style.width=b.w.toFixed(1)+"px";e.style.height=b.h.toFixed(1)+"px";if(b.at)e.dataset.pega=b.at});
-  for(const e of tem.values())e.remove()}
+  for(const e of tem.values())e.remove();MOTOR.religa()}
 function escolhe(id){S.esc=S.esc===id?null:id;if(S.tab==="aulas")lupa(!!S.esc,1300);desenha({sel:1});pintaPainel()}
 
 /* ============ passar entre ecrãs ============ */
@@ -1643,27 +1673,33 @@ function leva(id,suave){const e=document.getElementById(id);if(!e)return;const y
 function go(t){if(t===S.tab){scrollTo({top:0,behavior:calmo()?"auto":"smooth"});return}S.tab=t;$("#toast").hidden=true;scrollTo(0,0);render();$("#tit").focus({preventScroll:true})}
 
 /* ============ o dedo na forma ============ */
-let gesto=null,comeu1=false;
+let gesto=null,gesto0=null,comeu1=false;
 const noGraf=e=>{const r=$("#graf").getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]},naPeca=e=>MOTOR.em(e.clientX,e.clientY+scrollY);
 document.addEventListener("pointerdown",e=>{comeu1=false;const a=e.target.closest?.("#graf");if(!a||e.button||!S.ready)return;const pg=e.target.closest("[data-pega]"),id=naPeca(e)||e.target.closest("[data-peca]")?.dataset.peca;
-  gesto={x:e.clientX,y:e.clientY,id:e.pointerId,k:pg?"pega":id==="bola"?"bola":a.dataset.scrub||"luz",on:!!pg,a,p:id};const hb=e.target.closest(".hb input");MOTOR.carrega(hb?"ha:"+hb.dataset.hab:id);
+  gesto={x:e.clientX,y:e.clientY,id:e.pointerId,k:pg?pg.dataset.pega==="acordar"?"acordar":"pega":id==="bola"?"bola":a.dataset.scrub||"luz",on:!!pg&&pg.dataset.pega!=="acordar",a,p:id};const hb=e.target.closest(".hb input");MOTOR.carrega(hb?"ha:"+hb.dataset.hab:id);
   if(gesto.k==="aulas"){const g=gesto;g.t=setTimeout(()=>{if(gesto!==g)return;g.on=g.livre=true;ARRASTA.aulas(0,0,e)},220)}
+  /* um instante parado em cima da peça e ela solta-se para todos os lados */
+  if(PEGAVEL(gesto)&&S.tab!=="saldo"){const g=gesto;g.t=setTimeout(()=>{if(gesto!==g||!pegaPeca(g))return;g.on=g.livre=true;navigator.vibrate?.(8)},190)}
   if(S.tab==="saldo"&&id?.startsWith("ct:")){const g=gesto;g.t=setTimeout(()=>{if(gesto!==g)return;g.k="leva";g.on=true;navigator.vibrate?.(12);levaMove(e.clientX,e.clientY)},250)}});
 document.addEventListener("pointermove",e=>{const g=gesto;if(!g||e.pointerId!==g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
-  if(!g.on){if(Math.hypot(dx,dy)<7)return;clearTimeout(g.t);MOTOR.carrega();if(g.x<24||g.k!=="bola"&&Math.abs(dy)>Math.abs(dx)){gesto=null;return}g.on=true}
+  if(!g.on){if(Math.hypot(dx,dy)<7)return;clearTimeout(g.t);MOTOR.carrega();if(g.x<24||g.k!=="bola"&&Math.abs(dy)>Math.abs(dx)){gesto=null;return}g.on=true;if(PEGAVEL(g))pegaPeca(g);if(g.k==="acordar")g.livre=true}
   if(!g.cap){g.cap=1;try{g.a.setPointerCapture(g.id)}catch(x){}}
   if(g.k!=="bola"&&g.k!=="leva")MOTOR.inclina(lim(-14,14,dx*.13),lim(-10,10,dy*.1));
+  if(Math.hypot(dx,dy)>4)g.foi=1;if(g.ag)MOTOR.puxa(g.ag,macio(150,dx),macio(150,dy));
   const[x,y]=noGraf(e);(ARRASTA[g.k]||(()=>{}))(x,y,e)});
 document.addEventListener("touchmove",e=>{if(gesto?.k==="bola"&&gesto.x>=24)e.preventDefault();else if(gesto?.on&&(gesto.k==="leva"||gesto.k==="pega"||gesto.livre))e.preventDefault()},{passive:false});
-for(const k of["pointerup","pointercancel"])document.addEventListener(k,e=>{const g=gesto;gesto=null;MOTOR.carrega();MOTOR.inclina(0,0);if(!g)return;clearTimeout(g.t);if(!g.on)return;if(g.k==="pega"&&!g.cap)return;comeu1=k==="pointerup";setTimeout(()=>comeu1=false,60);(LARGA[g.k]||(()=>{}))(e,k==="pointerup")});
+for(const k of["pointerup","pointercancel"])document.addEventListener(k,e=>{const g=gesto;gesto=null;gesto0=g?.p;MOTOR.carrega();MOTOR.inclina(0,0);if(!g)return;clearTimeout(g.t);if(g.ag)MOTOR.solta(g.ag);else if(k==="pointerup"&&!g.on&&g.p&&g.p!=="bola")MOTOR.salta(g.p);if(!g.on)return;if(g.k==="pega"&&!g.cap||g.ag&&!g.foi)return;comeu1=k==="pointerup";setTimeout(()=>comeu1=false,60);(LARGA[g.k]||(()=>{}))(e,k==="pointerup")});
 document.addEventListener("click",e=>{if(comeu1){comeu1=false;e.stopPropagation();e.preventDefault()}},true); // arrastar não é tocar
 document.addEventListener("click",e=>{const a=e.target.closest?.("#graf");if(!a||!S.ready||e.target.closest("[data-act],[data-tab],.hb"))return;const id=e.detail&&naPeca(e)||e.target.closest("[data-peca]")?.dataset.peca;if(id)tocaPeca(id)});
 document.addEventListener("contextmenu",e=>{if(e.target.closest?.("#graf"))e.preventDefault()});
 function levaMove(x,y){const g=gesto;if(!g)return;const r=$("#graf").getBoundingClientRect();S.leva={de:g.p.slice(3),x:x-r.left,y:y-r.top};desenha({sel:1,ja:1});const q=naPecaXY(x,y);S.leva.para=q&&q!==g.p?q:null}
 const naPecaXY=(x,y)=>{const c=ultCena?.p.filter(q=>q.ct),d=y+scrollY;return c?.find(q=>x>=q.x&&x<=q.x+q.w&&d>=q.y&&d<=q.y+q.h)?.ct||null};
+/* nos ecrãs em que arrastar não escolhe nada, a peça vem com o dedo e volta ao sítio */
+const PEGAVEL=g=>!!g&&(g.k==="luz"||g.k==="mes")&&!!(g.pk??=g.p&&MOTOR.tem(g.p)?g.p:MOTOR.sob(g.x,g.y+scrollY));
+function pegaPeca(g){let id=g.pk;if(id.startsWith("hq:"))id=ultCena?.p.filter(q=>q.id.startsWith("ha:")).find(q=>id.startsWith("hq:"+q.id.slice(3)))?.id||id;const q=S.tab==="grafico"&&S.grupos?.find(q=>q.id===id||q.tx.has(id));if(!MOTOR.agarra(id,q?[q.id,...q.tx.keys()]:id.startsWith("es:")?["eb:"+id.slice(3)]:null))return false;g.ag=id;return true}
 const ARRASTA={
  dia(x){const f=fimDia();S.scr=lim(0,f-.01,Math.round(lim(0,1,(x-20)/($("#graf").clientWidth-40))*f*12)/12);const n=$("#agora");n.innerHTML=agoraHTML(S.scr,1);ajusta();desenha({sel:1,ja:1})},
- mes(x,y,e){const id=naPeca(e);if(id&&id.startsWith("tx:")&&S.esc!==id){S.esc=id;desenha({sel:1});pintaPainel()}},
+ acordar(x,y,e){const g=gesto;g.w0??=horaAcordar().w;const w=(((Math.round(g.w0/5)+Math.round((e.clientX-g.x)/8))*5)%1440+1440)%1440;if(w===S.acT)return;S.acT=w;navigator.vibrate?.(4);desenha({sel:1,ja:1});pintaCama()},
  semana(x){const k=1+Math.floor(lim(0,51.99,(x-mg())/($("#graf").clientWidth-2*mg())*52));if(k!==S.d52w){S.d52w=k;desenha({sel:1});pintaPainel()}},
  /* os degraus são estreitos para o dedo: percorrem-se de lado, como a semana do desafio */
  peso(x){let m=null,d=1e9;for(const q of ultCena?.p||[])if(q.id.startsWith("pe:")){const k=Math.abs(q.x+q.w/2-x);if(k<d){d=k;m=q.id}}if(m&&S.esc!==m){S.esc=m;desenha({sel:1});pintaPainel()}},
@@ -1673,6 +1709,8 @@ const ARRASTA={
  aulas(x,y,e){let id=null,m=26;const py=e.clientY+scrollY;for(const q of ultCena?.p||[]){if(!q.id.startsWith("au:"))continue;const d=Math.hypot(Math.max(q.x-e.clientX,0,e.clientX-q.x-q.w),Math.max(q.y-py,0,py-q.y-q.h));if(d<m){m=d;id=q.id}}if(id&&(S.esc!==id||!S.lupa)){if(S.esc!==id)navigator.vibrate?.(4);S.esc=id;lupa(true);desenha({sel:1});pintaPainel()}},
  leva(x,y,e){levaMove(e.clientX,e.clientY)}};
 const LARGA={
+ mes(){const id=gesto0;if(id?.startsWith("tx:")&&S.esc!==id){S.esc=id;desenha({sel:1});pintaPainel()}},
+ acordar(e,ok){const w=S.acT;S.acT=null;if(w!=null&&ok){acGuarda("dia",h5(w));render();toast(`Acordar às ${h5(w)}, só ${acordaDia()===today()?"hoje":"amanhã"}`)}else{desenha({sel:1});pintaCama()}},
  aulas(){lupa(true,700)},
  bola(){const h=S.bolaH||[],a=h[0],b=h[h.length-1],t=a&&b?(b[2]-a[2])/1000:0,q=(S.bola||[0,0]).map((v,i)=>macio((S.bolaM||[0,0])[i],v));S.bolaH=null;chuta(t>.01?(b[0]-a[0])/t:0,t>.01?(b[1]-a[1])/t:0,q[0],q[1])},
  dia(){S.scr=null;$("#agora").innerHTML=agoraHTML(agoraH());ajusta();desenha({sel:1})},
@@ -1703,7 +1741,7 @@ function tocaPeca(id){const k=S.tab;
   else if(k==="saldo"){if(id==="gt:outras")$("#contas")?.scrollIntoView({behavior:calmo()?"auto":"smooth"});else if(/^(ct|gt):/.test(id))escolhe("ct:"+id.slice(3))}
   else if(id.startsWith("mi:"))tvCron();
   else if(id==="bola"){navigator.vibrate?.(8);chuta(330,-90)}
-  else if(k==="corpo"){if(id==="manta"||id==="cama")acao("sono")}
+  else if(k==="corpo"){if(id==="acordar")acao("acordar");else if(id==="manta"||id==="cama")acao("sono")}
   else if(k==="comida"){if(id.startsWith("rf:")&&id!=="rf:mao")acao("refed",{id:id.slice(3)});else if(id==="prato"||id==="mais")acao("refnova");else if(id==="copo"||id==="agua")acao("cont",{k:"agua",v:250})}
   else if(k==="aulas"&&/^(dz|au):/.test(id)){/* o alvo é o dia inteiro: outro toque no mesmo dia passa à aula seguinte, por ordem de hora */
     const L=semanasAu(S.invP||auStart(today())).l,at=S.esc,d=id[0]==="d"?id.slice(3):L.find(t=>"au:"+t.id===id)?.date,l=L.filter(t=>t.date===d),i=l.findIndex(t=>"au:"+t.id===at),t=i>=0&&(id[0]==="d"||id===at||id===S.auT)?l[(i+1)%l.length]:id[0]==="d"?primPor(l)||l[0]:null;S.auT=id;
@@ -1777,7 +1815,7 @@ function porFazer(){const td=today(),x=dia(),t=tipoDia(),l=[],fh=habMeta()-habN(
   if(!x.ref.length)l.push(["comida","lima","Comida","ainda nada"]);if(x.agua<ag)l.push(["agua","azul","Água",`${vg(x.agua/1000,2)} de ${vg(ag/1000)} L`]);return l}
 PAINEL.hoje=()=>{const id=S.esc,t=id&&aulasDia(today()).find(q=>"au:"+q.id===id);
   if(t){const por=t.plan;return pnl(esc(t.cat||"Aula"),`${esc(t.time||"")}${t.to?" às "+esc(t.to):""}, ${esc(auShort(t.place))}`,por?`<div class="bts"><button class="btn small alt" data-act="auplan" data-k="0" data-id="${esc(t.id)}">Não dei</button><button class="btn small" data-act="auplan" data-k="1" data-id="${esc(t.id)}">Dada</button></div>`:`<button class="btn small" data-act="auedit" data-id="${esc(t.id)}">Abrir</button>`)}
-  const sp=spendInfo(),p=ready(),n=porTratar().length,bi=betInfo();return`<button data-act="spend"><b>${delicado()?"Ver":fmt(sp.resta)}</b><span>para gastar hoje</span></button><button data-act="tratar"><b>${n}</b><span>por tratar</span></button><button data-act="porque"><b>${p?p.v:"—"}</b><span>prontidão</span></button><button data-tab="jogo"><b>${bi.clean}</b><span>${bi.clean===1?"dia seguido":"dias seguidos"} sem apostar</span></button>`};
+  const sp=spendInfo(),p=ready(),n=porTratar().length,bi=betInfo();return`<button data-act="spend"><b>${delicado()?"Ver":gastarHoje(sp)[0]}</b><span>para gastar hoje</span></button><button data-act="tratar"><b>${n}</b><span>por tratar</span></button><button data-act="porque"><b>${p?p.v:"—"}</b><span>prontidão</span></button><button data-tab="jogo"><b>${bi.clean}</b><span>${bi.clean===1?"dia seguido":"dias seguidos"} sem apostar</span></button>`};
 function vHoje(){const td=today(),x=dia(),p=ready(),au=aulasDia(td),t=tipoDia(),tr=porTratar(),b=bedtime(),dl=delicado(),nh=habN(td),H=habs();
   const sDia=`${au.map(a=>`<div class="pl"><time>${esc(a.time||"")}</time><span>${esc(a.cat||"Aula")}<small>${esc(auShort(a.place))}${a.notes?", "+esc(a.notes):""}</small></span>${a.plan?`<button class="btn small alt" data-act="auplan" data-k="1" data-id="${esc(a.id)}">Dada</button>`:`<span class="${auOn(a)&&!(hN(a.time)>agoraH())?"up":"dim"}">${auOn(a)?hN(a.time)>agoraH()?"Marcada":"Dada":"Não conta"}</span>`}</div>`).join("")}${t!=="folga"?`<div class="pl"><time>Treino</time><span>${PLANOS[t]?PLANOS[t].n:TIPOS[t]}<small>${p?`prontidão ${p.v}`:TIPOS[t]}</small></span><button class="btn small alt" data-tab="treino">${feitoT(td)?"Feito":"Abrir"}</button></div>`:""}${b?`<div class="pl"><time>${b.h}</time><span>Deitar<small>para dormires ${hm(b.need)}</small></span></div>`:""}`;
   const[an,af]=agora2(agoraH());return`<section class="palco"><div class="pq" id="agora"><span class="n m">${esc(an)}</span><span class="fr">${esc(af)}</span></div><div class="graf" id="graf" data-scrub="dia" role="group" aria-label="O teu dia, de manhã à noite. Arrasta para o lado para percorrer."></div><div class="${clsP()}" id="painel">${PAINEL.hoje()}</div></section>
@@ -1807,12 +1845,15 @@ CENAS.inicio=c=>{const{w,h,g}=c,td=today(),ym=ymOf(td),pm=addMonths(ym,-1),dd=+t
   c.txt("t1",g+4,yt-(tb&&ta?54:38),`<small>${MES[+ym.slice(5)-1]}</small>${fmt(ta)}${tb&&ta?`<small>${df?fmt(Math.abs(df))+(df>0?" a mais":" a menos"):"igual"}</small>`:""}`,"f x");
   if(ha)c.txt("t2",x2+4,y2-60,`<small>${MES[+pm.slice(5)-1]}</small>${fmt(tb)}<small>até dia ${dp}</small>`,"f x")};
 PAINEL.inicio=()=>{const b=S.esc&&S.blocos?.get(S.esc);if(b){const t=b.l[0],u=b.l[b.l.length-1];return pnl(b.l.length>1?`${b.l.length} em ${esc(cat(b.cat).name)}, ${fmt(b.v)}`:`${esc(t.place||cat(t.cat).name)}, ${fmt(t.amt)}`,b.l.length>1?t.date===u.date?dayLabel(t.date):`${dayLabel(t.date)} a ${dayLabel(u.date).toLowerCase()}`:`${dayLabel(t.date)}, ${esc(cat(t.cat).name)}`,`<div class="bts">${b.l.length>1?`<button class="btn small alt" data-act="catview" data-id="${esc(b.cat)}">Ver</button>`:`<button class="btn small alt" data-act="edit" data-id="${esc(t.id)}">Abrir</button>`}<button class="btn small" data-act="reg" aria-label="Juntar gasto">Juntar</button></div>`)}
-  return`<button class="pt" data-tab="saldo"><span class="st">Tens disponível</span><b class="tt">${fmt(availTotal()-reservedTotal())}</b></button><button class="btn" data-act="reg">Juntar gasto</button>`};
+  const x=spendInfo(),[v,q]=delicado()?["Ver",""]:gastarHoje(x);return`<button class="pt" data-act="spend"><span class="st">Para gastar hoje</span><b class="tt">${v}</b>${q?`<span class="st" style="display:block">${q}</span>`:""}</button><button class="btn" data-act="reg">Juntar gasto</button>`};
+/* quanto dá para gastar hoje e, quando não dá, porquê */
+function gastarHoje(x){const ob=x.ritmo+x.obj,ate=dm(addDays(x.fim,-1));if(x.livre<0)return[fmt(0),x.saldo<=0?"não há dinheiro nas contas do dia a dia":ob&&x.livre+ob>=0?`o que tens está a contar para ${goals().length===1?esc(goals()[0].n):"os objetivos"}`:`os pagamentos até ${ate} passam o que tens`];
+  if(x.resta<0)return[fmt(0),`já passaste ${fmt(-x.resta)} do que era para hoje`];return[fmt(x.resta),x.dias>1&&x.porDia?`e mais ${fmt(x.porDia)} por dia até ${ate}`:""]}
 const maiores=l=>({in:Math.max(1,...l.filter(t=>t.type==="in").map(t=>t.amt)),out:Math.max(1,...l.filter(t=>t.type!=="in").map(t=>t.amt))}),maior60=()=>maiores(flows().filter(t=>t.date>=addDays(today(),-60)));
 function vInicio(){maiorL=maior60();const t=today(),ym=ymOf(t),mn=monthNet(ym),rsv=reservedTotal(),p=pending(),exp=aEspera(),ad=autoDue(),lb=limBars(ym,true),rec=flows().filter(x=>!x.review).sort((a,b)=>skey(b).localeCompare(skey(a))).slice(0,5),x=spendInfo(),dl=delicado(),vp=addDays(x.fim,-1);
   const li=(n,s,a1,a2,l)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span style="min-width:0"><span class="t1">${esc(n)}</span><span class="t2">${s}</span></span><span style="display:flex;gap:6px"><button class="btn small alt" ${a1}>Saltar</button><button class="btn small" ${a2}>${l}</button></span></div>`;
-  const[n,fr]=dl?[fmt(mn.o),"gasto este mês. Podes gastar hoje: escondido por hoje"]:x.livre<0?[`Faltam ${fmt(-x.livre)}`,`para chegar a dia ${+vp.slice(8)}`]:x.resta<0?[`Passaste ${fmt(-x.resta)}`,"do que era para hoje"]:[fmt(x.resta),!x.resta&&!x.porDia?"ainda não há dinheiro para dividir pelos dias":x.dias>1?`podes gastar hoje, e mais ${fmt(x.porDia)} por dia até ${dm(vp)}`:"podes gastar hoje"];
-  return palco({n,fr,at:'data-act="spend"',scrub:"mes",al:"Os gastos deste mês, ao lado dos do mês passado até ao mesmo dia"})+(p.length?`<button class="pend" data-tab="inicio" data-ate="confirmar"><i></i><span>${p.length} por confirmar</span><b>${p.every(t=>t.type==="out")?fmt(p.reduce((s,t)=>s+t.amt,0)):""}</b>${ico("go")}</button>`:"")+tres([fmt(mn.i),"entrou este mês",'data-tab="lista"'],[fmt(mn.o),"saiu",'data-tab="grafico"'],[(mn.d>0?"+":mn.d?"−":"")+fmt(Math.abs(mn.d)),"diferença",'data-tab="grafico"'])+`${rsv?`<p class="note">O disponível já não conta ${fmt(rsv)} guardados para objetivos.</p>`:""}
+  const tot=accs().reduce((s,a)=>s+balance(a.id),0),iv=accs().filter(isInv).reduce((s,a)=>s+balance(a.id),0),n=(tot<0?"−":"")+fmt(Math.abs(tot)),fr=!accs().length?"ainda sem contas":iv?`é o que tens ao todo: ${fmt(tot-iv)} nas contas e ${fmt(iv)} investidos`:"é o que tens ao todo";
+  return palco({n,fr,at:'data-tab="saldo"',scrub:"mes",al:"Os gastos deste mês, ao lado dos do mês passado até ao mesmo dia"})+(p.length?`<button class="pend" data-tab="inicio" data-ate="confirmar"><i></i><span>${p.length} por confirmar</span><b>${p.every(t=>t.type==="out")?fmt(p.reduce((s,t)=>s+t.amt,0)):""}</b>${ico("go")}</button>`:"")+tres([fmt(mn.i),"entrou este mês",'data-tab="lista"'],[fmt(mn.o),"saiu",'data-tab="grafico"'],[(mn.d>0?"+":mn.d?"−":"")+fmt(Math.abs(mn.d)),"diferença",'data-tab="grafico"'])+`${rsv?`<p class="note">Do que tens, ${fmt(rsv)} estão guardados para objetivos.</p>`:""}
   ${p.length?`<h2 id="confirmar">Por confirmar <small>${p.length}</small></h2>${p.map(rowAuto).join("")}`:""}
   ${exp.length||ad.length?`<h2 id="espera">À espera este mês</h2>${ad.map(x=>li(x.a.nome,`calculado, ${fmt(x.v)}, ${esc(accName(x.a.conta))}`,`data-act="autoskip" data-id="${esc(x.a.id)}"`,`data-act="autoconf" data-id="${esc(x.a.id)}"`,"Recebi")).join("")}${exp.map(r=>li(r.nome,`${r.variavel==="1"?"cerca de ":""}${fmt(Math.round(Number(r.valor)*100))}, ${esc(accName(r.conta))}`,`data-act="skiprec" data-id="${esc(r.id)}"`,`data-act="confrec" data-id="${esc(r.id)}"`,r.tipo==="in"?"Recebi":"Paguei")).join("")}`:""}
   ${payCard()}${tripCard()}${wishCard()}${lb?`<h2>Limites quase no fim <button data-act="limits">Mudar</button></h2><div class="board">${lb}</div>`:""}
@@ -1983,9 +2024,11 @@ CENAS.corpo=c=>{const{w,h,g}=c,q=dadosCama(),X=g+4,L=w-2*g-8,HP=lim(46,72,h*.19)
   const tx=(k,a,b,t,v,cl)=>{if(b-a>=20&&larg(t+"  "+v,15)<bw-60)c.txt(k,X+22,y+(a+b)/2-9,`<span>${t}</span><span>${v}</span>`,"lr "+cl,{w:L-44})};
   if(fases){tx("f1",dob,y1,"leve",hm(leve),"");tx("f2",y1,y2,"sonhos",hm(q.rem),"");tx("f3",y2,bh,"profundo",hm(q.fun),"w")}
   if(fal<-.02&&!q.hoje)c.txt("mais",X+22,y+dob/2-6,`mais ${hm(-fal)}`,"",{px:15});
-  if(q.hoje){c.peca("pega",w/2-32,y+4,64,16,K("creme"),{alt:15,r:8,ord:3,toca:false});c.bot("pega",w/2-80,y-12,160,48,"Puxa a manta para escolher a hora de deitar","1")}};
+  if(q.hoje){c.peca("pega",w/2-32,y+4,64,16,K("creme"),{alt:15,r:8,ord:3,toca:false});c.bot("pega",w/2-80,y-12,160,48,"Puxa a manta para escolher a hora de deitar","1");
+    /* a etiqueta da hora de acordar: toca para mudar, ou puxa para o lado, 5 minutos de cada vez */
+    const aw=150,ah=44,ax=X+L-aw-12,ay=h-6-ah-14;c.peca("acordar",ax,ay,aw,ah,K("creme"),{alt:13,r:13,ord:4});c.txt("acordar",ax+13,ay+12,`<span style="font-weight:500">Acordar</span><span>${q.b.w}</span>`,"lr",{w:aw-26,px:16});c.bot("acordar",ax,ay,aw,ah,`Acordar às ${q.b.w}, ${porqueAc(q.b.a)}. Mudar`,"acordar")}};
 const pintaCama=()=>{const n=$("#alvo");if(n){n.innerHTML=cabCama();ajusta()}};
-function cabCama(){const q=dadosCama();if(q.hoje){const t=((hN(q.b.w)-q.s)%24+24)%24;return`<span class="n">${horaTx(Math.round(t*12)/12)}</span><span class="fr">Se te deitares a essa hora, ${hm(q.s)} na cama até às ${q.b.w}</span>`}
+function cabCama(){const q=dadosCama();if(q.hoje){const t=((hN(q.b.w)-q.s)%24+24)%24;return`<span class="n">${horaTx(Math.round(t*12)/12)}</span><span class="fr">Se te deitares a essa hora, ${hm(q.s)} na cama até às ${q.b.w}, ${porqueAc(q.b.a)}</span>`}
   const u=[...S.corpo.values()].filter(y=>y.s).sort((a,b)=>a.data.localeCompare(b.data)).pop(),x=q.x;if(!x.s)return`<span class="n m">${q.d===today()?"Sem noite":"Sem registo"}</span><span class="fr">${q.d===today()?`a de hoje ainda não chegou${u?`. A última foi ${dayLabel(u.data).toLowerCase()}, ${hm(u.s)}`:""}`:dayLabel(q.d)}</span>`;
   return`<span class="n">${hm(x.s)}</span><span class="fr">${q.d===today()?"esta noite":dayLabel(q.d).toLowerCase()}${x.bed?`, das ${x.bed} às ${x.wake}`:""}</span>`}
 function noites14(){const ds=cobertas(),v=noiteVista(),b=bedtime(),P=350/15,R=h=>(h-18+24)%24,l=ds.map(d=>{const y=dia(d),a=hN(y.bed),w=hN(y.wake);return y.s&&a!=null&&w!=null&&R(w)>R(a)?{a:R(a),w:R(w),s:y.s,c:y.s<Math.min(6,(y.need||7.5)-1.5)}:null}),hj=b?{a:R(hN(b.h)),w:R(hN(b.w))}:null,to=[...l,hj].filter(Boolean),mn=Math.min(...to.map(q=>q.a),4)-.3,mx=Math.max(...to.map(q=>q.w),14)+.3,Y=h=>3+(h-mn)/(mx-mn)*63;let g="";/* o fundo de cada barra é o tempo na cama, o cheio é o que dormiste: uma noite curta vê-se mais curta, e noutra cor */
@@ -2005,7 +2048,7 @@ function vCorpo(){const all=[...S.corpo.values()],x=dia(),n=nights(14);
   const f=fatores().slice(0,5),t=tendencias(),m=Math.max(1,...f.map(o=>Math.abs(o.d)));
   return`<section class="palco"><button class="pq" id="alvo" data-act="${noiteVista()==="hoje"?"sono":"sonodia"}" data-d="${dia(noiteVista()==="hoje"?today():noiteVista()).s?noiteVista():""}">${cabCama()}</button><div class="graf" id="graf" role="group" aria-label="A noite, vista de cima"></div><div id="nts" style="padding:12px var(--mg) 0">${noites14()+outraNoite()}</div><div class="painel" id="painel">${PAINEL.corpo()}</div></section>
   ${S.whoop.erro?`<p class="note down">Whoop: ${esc(S.whoop.erro)}</p>`:""}<div class="acoes"><button data-act="marcar">Marcar o dia${x.mk.size?` (${x.mk.size})`:""}</button><button data-act="sono">A noite a fundo</button><button data-act="diario">Diário</button></div>
-  <h2>O que mexe com a tua recuperação</h2>${f.length?`<div class="fat">${f.map(o=>`<div><span>${o.n}</span><i class="${o.d<0?"m":""}" style="--w:${(Math.abs(o.d)/m*100).toFixed(0)}%"></i><b>${o.d>0?"+":"−"}${Math.abs(o.d)}</b></div>`).join("")}</div><p class="note">Diferença média na recuperação, só com os teus dias. Mostra o que anda junto, não prova a causa.</p>`:`<p class="note">Ainda faltam dias para comparar. Marca o dia quando houver álcool, uma refeição tardia ou uma sesta.</p>`}
+  ${(a=>a?`<p class="note">Acordar ${a.d===today()?"hoje":"amanhã"} às <b>${h5(a.w)}</b>, ${porqueAc(a)}. <button class="lk" data-act="acordar">Mudar</button></p>`:"")(horaAcordar())}<h2>O que mexe com a tua recuperação</h2>${f.length?`<div class="fat">${f.map(o=>`<div><span>${o.n}</span><i class="${o.d<0?"m":""}" style="--w:${(Math.abs(o.d)/m*100).toFixed(0)}%"></i><b>${o.d>0?"+":"−"}${Math.abs(o.d)}</b></div>`).join("")}</div><p class="note">Diferença média na recuperação, só com os teus dias. Mostra o que anda junto, não prova a causa.</p>`:`<p class="note">Ainda faltam dias para comparar. Marca o dia quando houver álcool, uma refeição tardia ou uma sesta.</p>`}
   ${n.length?`<p class="note">Média das últimas 14 noites: <b>${hm(medA(n.map(y=>y.s)))}</b>.</p>`:""}
   ${t.length?`<h2>O corpo está a mudar? <small>14 dias contra 14</small></h2><div class="ten">${t.map(o=>`<span>${o.n}</span><span class="dim">${o.a}</span><b class="${o.s>0?"up":o.s<0?"down":""}">${o.b}</b>`).join("")}</div>`:""}
   ${zonas()}<h2>Sono e dinheiro</h2>${sleepMoney()}<p class="note">${S.whoop.quando?"Whoop: "+agoLabel(S.whoop.quando)+". ":""}Isto orienta, não substitui um médico.</p>`}
@@ -2285,7 +2328,10 @@ function maisSheet(){const ym=addMonths(ymOf(today()),-1),b=l=>`<div class="lst"
 /* arranque: mostra logo a cópia guardada, depois atualiza da folha */
 const cache=LS.get("cache",null);if(S.api&&cache){load(cache);S.ready=true}
 render();if(S.api)refresh(false);
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator){/* uma versão nova entra sozinha: ao abrir a app, ou da próxima vez que voltares a ela */
+  const tinha=!!navigator.serviceWorker.controller;let nova=false,desde=performance.now(),reg=null;const troca=()=>{if(nova&&$("#sheet").hidden&&!tv()&&!gesto&&!S.queue.length){nova=false;location.reload()}};
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!tinha)return;nova=true;if(performance.now()-desde<9000)troca()});navigator.serviceWorker.register("sw.js").then(r=>reg=r).catch(()=>{});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)return;desde=performance.now();troca();reg?.update().catch(()=>{})})}
 </script>
 </body>
 </html>
