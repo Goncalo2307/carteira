@@ -171,9 +171,9 @@ input:not([type=checkbox]),select,textarea{background:rgba(255,255,255,.07);bord
 .grid3{gap:0}.grid3 button{border:0;background:none;min-height:88px;border-radius:20px}.grid3 svg{color:var(--acc);width:25px;height:25px}.lbl{font-size:14px}
 #toast{background:var(--ink);color:#0A0712;border-radius:999px;padding:12px 20px;bottom:calc(112px + env(safe-area-inset-bottom,0px));transition:opacity .25s ease-out,translate .25s ease-out,display .25s allow-discrete;translate:0 0}#toast[hidden]{opacity:0;translate:0 12px}@starting-style{#toast:not([hidden]){opacity:0;translate:0 12px}}#toast .btn.alt{background:rgba(10,7,18,.1);border:0;color:#0A0712}
 /* mudança de ecrã: a forma transforma-se por baixo, o texto cruza por cima */
-#main{view-transition-name:ecra}::view-transition-old(root){display:none}::view-transition-new(root){animation:none}::view-transition-group(*){animation-duration:.36s;animation-timing-function:var(--mola)}
-::view-transition-old(ecra){animation:sai .13s ease-out both}::view-transition-new(ecra){animation:entra .4s var(--sai) both}
-@keyframes sai{to{opacity:0;translate:calc(var(--dir,1)*-14px) 0}}@keyframes entra{0%{opacity:0;translate:calc(var(--dir,1)*30px) 0}20%{opacity:0}100%{opacity:1;translate:0 0}}
+#main{view-transition-name:ecra}::view-transition-old(root){display:none}::view-transition-new(root){animation:none}::view-transition{pointer-events:none}::view-transition-group(*){animation-duration:.24s;animation-timing-function:var(--sai)}
+::view-transition-old(ecra){animation:sai .09s ease-out both}::view-transition-new(ecra){animation:entra .24s var(--sai) both}
+@keyframes sai{to{opacity:0;translate:calc(var(--dir,1)*-8px) 0}}@keyframes entra{0%{opacity:0;translate:calc(var(--dir,1)*18px) 0}100%{opacity:1;translate:0 0}}
 /* gráficos */
 .cv{position:relative;touch-action:pan-y}.cv svg{width:100%;display:block;overflow:visible}.cv .l{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.cv .l0{fill:none;stroke:var(--dim);stroke-width:1.4;stroke-dasharray:2 5;stroke-linecap:round}.cv .a{fill:var(--acc);opacity:.1}.cv .p{fill:var(--acc);stroke:var(--bg);stroke-width:2}.cv .cur{stroke:var(--ink);stroke-width:1;opacity:0}.cv.on .cur{opacity:.7}.cvt{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px}.cvt b{font-size:32px;font-weight:300}.cvt span{font-size:14px;color:var(--dim);text-align:right}.cvx{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:6px}
 .noites{width:100%;display:block;overflow:visible;margin-top:14px}.noites text{fill:var(--dim);font-size:11px}.noites line{stroke:var(--line)}.noites .bd{stroke:var(--ink);stroke-dasharray:3 5;opacity:.7}.noites rect{fill:#A79BFF;opacity:.62}.noites rect.h{opacity:1}.noites rect.c{fill:var(--red);opacity:1}
@@ -252,7 +252,7 @@ function cacheSave(){LS.set("cache",{tx:[...S.tx.values()].map(toRow),contas:[..
 async function refresh(manual){
   if(!S.api||!S.key)return;setSync("busy","A atualizar…");
   try{let d;for(let i=0;i<4;i++){const n=S.sent;d=await api({a:"all"});if(S.sent===n)break} // se gravaste a meio da leitura, lê outra vez: a resposta já vinha velha
-    load(d);cacheSave();S.ready=true;setSync("ok","Atualizado "+nowTime());render();dailyCheck();flush();if(manual)toast("Tudo em dia")}
+    const as=JSON.stringify({...d,agora:0}),igual=S.ready&&as===S.ass&&!manual;S.ass=as;load(d);if(!igual)cacheSave();S.ready=true;setSync("ok","Atualizado "+nowTime());if(!igual)render();dailyCheck();flush();if(manual)toast("Tudo em dia")}
   catch(e){if(e.cod==="chave"){badKey();return}
     if(e.velha){setSync("err","Erro: folha por atualizar");toast("O código da folha ainda é o antigo. Vê o LEIA-ME.");return}
     setSync("err",e.folha?"Erro na folha":"Sem ligação");if(manual)toast(e.folha?"A folha deu erro. Tenta daqui a pouco.":"Não consegui ligar. Vê a internet.")}
@@ -519,11 +519,11 @@ function pinta(m){const d=tam(),y=A.y-scrollY;if(gl){gl.clearColor(0,0,0,0);gl.c
     for(let i=0;i<N;i+=2){const X=p[i*3]*C-p[i*3+2]*S,z=p[i*3]*S+p[i*3+2]*C,Y=p[i*3+1]*E-z*K,Z=p[i*3+1]*K+z*E,f=(1+Z*q.per)*q.r,n=Math.max(0,Math.min(1,(Z+1)/2));g2.fillStyle=`rgba(${c[i*4]*255|0},${c[i*4+1]*255|0},${c[i*4+2]*255|0},${c[i*4+3]*(.2+n*.8)*al})`;g2.fillRect(A.x+X*f,y+Y*f,1+n*1.4,1+n*1.4)}}}
 const visivel=()=>!document.hidden&&$("#sheet").hidden&&!!chave;
 function passo(t){raf=0;if(!visivel()){ult=0;return}const m=Math.min(1,(t-ini)/1000),mexe=m<1||Math.abs(vel)>.02||pulso>.02||t-vivo<500;
-  if(!mexe&&ult&&t-ult<31){raf=requestAnimationFrame(passo);return}
+  if(!mexe&&ult&&t-ult<(t-vivo<12000?0:31)){raf=requestAnimationFrame(passo);return}
   const dt=ult?Math.min(.1,(t-ult)/1000):.016;if(mexe&&ult){med0=med0*.9+(t-ult)*.1;if(med0>36&&t-ult<200&&esc>.6&&m<1){esc-=.1;med0=16}}ult=t; // telemóvel cansado: menos pontos por centímetro, nunca aos soluços
   T=(T+dt*.9)%62.8318;vel*=Math.pow(.04,dt);pulso*=Math.pow(.12,dt);if(!agarra)ry+=(Q.fixo==null?q.gira+vel:0)*dt;if(Q.fixo!=null){const e=Q.fixo-ry,w=e-Math.round(e/6.28319)*6.28319;ry+=w*(1-Math.pow(.004,dt))}const k=1-Math.pow(.002,dt);for(const n of["rx","per","D","r","gira"])q[n]+=(Q[n]-q[n])*k;q.fixo=Q.fixo;
   const alvo=Math.max(0,Math.min(1,1-(scrollY-A.h*.35)/(A.h*.75)))*(chave==="nada"?0:1);al+=(alvo-al)*Math.min(1,k*1.6);pinta(m);
-  if(al<.01&&alvo<.01){ult=0;return}if(m>=1&&t-vivo>45000){ult=0;return} // parado há 45 s: pára, para poupar bateria
+  if(al<.01&&alvo<.01){ult=0;return}if(m>=1&&t-vivo>30000){ult=0;return} // parado há 45 s: pára, para poupar bateria
   raf=requestAnimationFrame(passo)}
 let agarra=false;
 function acorda(){vivo=performance.now();if(!raf&&!calmo()&&visivel())raf=requestAnimationFrame(passo)}
@@ -693,7 +693,7 @@ function noites14(b){const ds=Array.from({length:14},(_,i)=>addDays(today(),i-13
 const ORDEM=["hoje","inicio","lista","saldo","grafico","aulas","corpo","treino","comida","peso","habitos","jogo","desafio"];
 function go(t,el){const R=document.documentElement,f=()=>{S.tab=t;scrollTo(0,0);render()};if(t===S.tab){scrollTo({top:0,behavior:calmo()?"auto":"smooth"});return}
   if(!document.startViewTransition||document.hidden){f();return}
-  R.style.setProperty("--dir",calmo()?0:ORDEM.indexOf(t)<ORDEM.indexOf(S.tab)?-1:1);const vt=document.startViewTransition(f);vt.ready.catch(()=>{});vt.finished.catch(()=>{}).then(()=>{CEU.mede();$("#tit").focus({preventScroll:true})})}
+  R.style.setProperty("--dir",calmo()?0:ORDEM.indexOf(t)<ORDEM.indexOf(S.tab)?-1:1);S.vt?.skipTransition();const vt=S.vt=document.startViewTransition(f);vt.ready.catch(()=>{});vt.finished.catch(()=>{}).then(()=>{if(S.vt!==vt)return;S.vt=null;CEU.mede();$("#tit").focus({preventScroll:true})})}
 /* números grandes: sobem até ao valor quando mudam */
 function rola(){S.num=S.num||{};document.querySelectorAll("#main [data-rola]").forEach(e=>{const k=e.dataset.k,v=+e.dataset.rola,a=S.num[k];S.num[k]=v;if(a===v||calmo()||document.hidden)return;const fim=e.textContent,ini=a??0,t0=performance.now(),F=e.dataset.f==="eur"?fmt:x=>Math.round(x);let vivo=true;const acaba=()=>{vivo=false;e.textContent=fim}; // nunca passa do intervalo e acaba sempre no valor certo
   const p=()=>{if(!vivo)return;const q=Math.max(0,Math.min(1,(performance.now()-t0)/600));if(q>=1||!e.isConnected){acaba();return}e.textContent=F(Math.round(ini+(v-ini)*(1-Math.pow(1-q,3))));requestAnimationFrame(p)};requestAnimationFrame(p);setTimeout(acaba,650)})}
